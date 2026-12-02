@@ -4,12 +4,6 @@ import { usePagination } from "../utils/usePagination";
 import api, { asList } from "../services/api";
 import { hasPermission } from "../services/session";
 
-/* =========================================================
-   RÔLES & PERMISSIONS
-   - Liste des rôles (système / personnalisés)
-   - Matrice des permissions par module (cases à cocher)
-========================================================= */
-
 const formVide = () => ({
     id: null,
     code: "",
@@ -35,10 +29,17 @@ function RolesPermissions({ onChange, showNotif, openConfirm }) {
         try {
             const [r, p] = await Promise.all([api.roles.list(), api.permissions.list()]);
             setRoles(asList(r));
+
+            /* Le backend est l'unique source du catalogue */
             setCatalogue(asList(p, "modules"));
             setDependances(p?.dependances || {});
         } catch (error) {
-            showNotif("error", "Erreur", error.message || "Impossible de charger les rôles.");
+            setCatalogue([]);
+            showNotif(
+                "error",
+                "Erreur",
+                error.message || "Impossible de charger les rôles."
+            );
         } finally {
             setChargement(false);
         }
@@ -52,7 +53,6 @@ function RolesPermissions({ onChange, showNotif, openConfirm }) {
     const selection = useMemo(() => new Set(form.permissions), [form.permissions]);
     const verrouille = !peutGerer || form.is_super_admin;
 
-    /* Cocher ajoute les permissions requises ; décocher retire celles qui en dépendent. */
     const avecDependances = (codes) =>
         Array.from(new Set(codes.flatMap((c) => [c, ...(dependances[c] || [])])));
 
@@ -100,14 +100,23 @@ function RolesPermissions({ onChange, showNotif, openConfirm }) {
 
     const enregistrer = async (e) => {
         e.preventDefault();
+        if (enregistrement) return;
         setEnregistrement(true);
 
         const donnees = {
-            code: form.code,
             libelle: form.libelle,
             description: form.description,
             permissions: form.permissions,
         };
+
+        if (!form.id) {
+            donnees.code = form.code;
+        } else if (!form.is_system) {
+            const roleOrigine = roles.find((r) => r.id === form.id);
+            if (form.code !== (roleOrigine?.code || "")) {
+                donnees.code = form.code;
+            }
+        }
 
         try {
             if (form.id) {
@@ -115,16 +124,27 @@ function RolesPermissions({ onChange, showNotif, openConfirm }) {
             } else {
                 await api.roles.create(donnees);
             }
+
             showNotif(
                 "success",
                 form.id ? "Rôle modifié" : "Rôle créé",
                 "Les droits s'appliquent dès la prochaine action des utilisateurs concernés."
             );
+
             setForm(formVide());
             await charger();
             onChange?.();
         } catch (error) {
-            showNotif("error", "Échec", error.firstMessage || error.message);
+            console.error("ERREUR RÔLE :", error?.status, error?.errors, donnees);
+
+            let texte = error?.firstMessage || error?.message || "Erreur inconnue.";
+            if (error?.errors && typeof error.errors === "object") {
+                const details = Object.entries(error.errors)
+                    .map(([champ, msgs]) => `${champ} : ${[].concat(msgs).join(", ")}`)
+                    .join(" | ");
+                if (details) texte = details;
+            }
+            showNotif("error", "Échec", texte);
         } finally {
             setEnregistrement(false);
         }

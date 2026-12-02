@@ -1619,11 +1619,7 @@ function DepotCorps() {
                                             >
                                                 {emplacement.libelle}
                                             </span>
-                                            {emplacement.detail && (
-                                                <span className="emplacement-detail">
-                                                    {emplacement.detail}
-                                                </span>
-                                            )}
+                                           
                                             {peutAttribuer && (
                                                 <button
                                                     type="button"

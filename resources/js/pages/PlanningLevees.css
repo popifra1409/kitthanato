@@ -43,33 +43,27 @@
     --lv-shadow: 0 8px 28px rgba(67, 29, 87, 0.07);
 
     /* =====================================================
-       PALETTE DU TABLEAU — toutes les couleurs sont ici
-       (fonds sombres violets + 1 accent + 4 statuts)
+       PALETTE DU TABLEAU
     ===================================================== */
 
-    /* Fonds (du plus sombre au plus clair) */
-    --bd-night: #0f0820;        /* fond du tableau */
-    --bd-panel-deep: #150a2e;   /* en-têtes de colonnes, pied */
-    --bd-panel: #1a0f36;        /* panneaux */
-    --bd-panel-2: #251550;      /* haut des panneaux */
-    --bd-panel-3: #2b1660;      /* bandeau */
+    --bd-night: #0f0820;
+    --bd-panel-deep: #150a2e;
+    --bd-panel: #1a0f36;
+    --bd-panel-2: #251550;
+    --bd-panel-3: #2b1660;
     --bd-line: rgba(196, 161, 255, 0.14);
 
-    /* Textes sur fond sombre (contrastes élevés) */
-    --bd-text-strong: #f8f3ff;  /* infos principales : heure, date, nom */
-    --bd-text: #dccff5;         /* texte courant */
-    --bd-muted: #b3a3d6;        /* petits libellés */
+    --bd-text-strong: #f8f3ff;
+    --bd-text: #dccff5;
+    --bd-muted: #b3a3d6;
 
-    /* Accent unique : lavande (titres, boutons, repères) */
     --bd-accent: #c9a9ff;
     --bd-accent-deep: #8b5cf6;
-    --bd-warm: #f8f3ff;         /* chiffres des tuiles */
+    --bd-warm: #f8f3ff;
 
-    /* Pastille de la chapelle */
     --bd-pill-from: #8b5cf6;
     --bd-pill-to: #5b21b6;
 
-    /* Statuts */
     --bd-green: #4ade80;
     --bd-orange: #fbbf24;
     --bd-red: #fb7185;
@@ -77,6 +71,12 @@
     --lv-display: "Barlow Condensed", "Bahnschrift", "DIN Alternate",
         "Arial Narrow", sans-serif;
     --lv-mono: "Roboto Mono", "SF Mono", Consolas, "Courier New", monospace;
+
+    /* =====================================================
+       GRILLE COMMUNE (colonnes / lignes)
+       ← 7 colonnes : date, heure, chapelle, code, défunt, statut, actions
+    ===================================================== */
+    --lv-grid: 125px 175px minmax(170px, 1fr) 190px minmax(200px, 1.4fr) 175px 140px;
 
     min-height: 100vh;
     padding: 30px 40px 55px;
@@ -88,7 +88,7 @@
 }
 
 /* =========================================================
-   MODE SOMBRE — Variables
+   MODE SOMBRE
 ========================================================= */
 
 body.dark-mode .levees-page {
@@ -118,7 +118,7 @@ body.dark-mode .levees-page {
 }
 
 /* =========================================================
-   TUILES À PALETTES (heure, code, compteur)
+   TUILES À PALETTES
 ========================================================= */
 
 .flaps {
@@ -129,38 +129,19 @@ body.dark-mode .levees-page {
     perspective: 500px;
 }
 
-.flaps-md {
-    --fw: 22px;
-    --fh: 32px;
-    --fs: 18px;
-}
-
-.flaps-lg {
-    --fw: 30px;
-    --fh: 44px;
-    --fs: 26px;
-}
-
-.flaps-sm {
-    --fw: 15px;
-    --fh: 24px;
-    --fs: 13px;
-    gap: 2px;
-}
+.flaps-md { --fw: 22px; --fh: 32px; --fs: 18px; }
+.flaps-lg { --fw: 30px; --fh: 44px; --fs: 26px; }
+.flaps-sm { --fw: 15px; --fh: 24px; --fs: 13px; gap: 2px; }
 
 .flap {
     position: relative;
-
     display: inline-flex;
     align-items: center;
     justify-content: center;
-
     width: var(--fw);
     height: var(--fh);
-
     color: var(--bd-warm);
     font: 700 var(--fs) / 1 var(--lv-mono);
-
     background: linear-gradient(
         180deg,
         #3d2874 0%,
@@ -169,15 +150,12 @@ body.dark-mode .levees-page {
         #1f1242 100%
     );
     border-radius: 4px;
-
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09),
         0 3px 6px rgba(0, 0, 0, 0.45);
-
     animation: flapIn 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
     animation-delay: calc(var(--i, 0) * 45ms);
 }
 
-/* ligne de charnière au milieu de la tuile */
 .flap::after {
     content: "";
     position: absolute;
@@ -195,10 +173,7 @@ body.dark-mode .levees-page {
     padding: 0 1px;
 }
 
-.flap-gap {
-    display: inline-block;
-    width: 8px;
-}
+.flap-gap { display: inline-block; width: 8px; }
 
 .flaps-plain {
     color: var(--bd-warm);
@@ -206,89 +181,54 @@ body.dark-mode .levees-page {
     letter-spacing: 0.04em;
 }
 
-/* l'horloge clignote sur les deux-points */
 .levees-clock .flap-sep {
     animation: sepBlink 1s steps(2, start) infinite;
 }
 
 @keyframes flapIn {
-    from {
-        transform: rotateX(-90deg);
-        opacity: 0;
-    }
-    to {
-        transform: rotateX(0deg);
-        opacity: 1;
-    }
+    from { transform: rotateX(-90deg); opacity: 0; }
+    to { transform: rotateX(0deg); opacity: 1; }
 }
 
 @keyframes sepBlink {
-    to {
-        visibility: hidden;
-    }
+    to { visibility: hidden; }
 }
 
 /* =========================================================
-   HEADER — panneau du terminal
+   HEADER
 ========================================================= */
 
 .levees-header {
     position: relative;
     overflow: hidden;
-
     min-height: 120px;
-
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 24px;
-
     padding: 22px 32px;
     margin-bottom: 18px;
-
     border: 1px solid rgba(196, 161, 255, 0.35);
     border-radius: 18px;
-
-    background: linear-gradient(
-        120deg,
-        #0f0820 0%,
-        #2a1458 55%,
-        #4c1d95 100%
-    );
-
+    background: linear-gradient(120deg, #0f0820 0%, #2a1458 55%, #4c1d95 100%);
     box-shadow: 0 16px 40px rgba(20, 10, 50, 0.28);
 }
 
-/* filet lavande en haut du panneau */
 .levees-header::before {
     content: "";
     position: absolute;
-    left: 0;
-    right: 0;
-    top: 0;
+    left: 0; right: 0; top: 0;
     height: 3px;
-    background: linear-gradient(
-        90deg,
-        transparent,
-        var(--bd-accent),
-        transparent
-    );
+    background: linear-gradient(90deg, transparent, var(--bd-accent), transparent);
 }
 
-/* halo discret à droite */
 .levees-header::after {
     content: "";
     position: absolute;
-    right: -80px;
-    top: -80px;
-    width: 280px;
-    height: 280px;
+    right: -80px; top: -80px;
+    width: 280px; height: 280px;
     border-radius: 50%;
-    background: radial-gradient(
-        circle,
-        rgba(196, 161, 255, 0.28),
-        transparent 65%
-    );
+    background: radial-gradient(circle, rgba(196, 161, 255, 0.28), transparent 65%);
     pointer-events: none;
 }
 
@@ -299,7 +239,6 @@ body.dark-mode .levees-header {
 .levees-title {
     position: relative;
     z-index: 1;
-
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -324,7 +263,6 @@ body.dark-mode .levees-header {
 .levees-header-right {
     position: relative;
     z-index: 1;
-
     display: flex;
     align-items: center;
     gap: 28px;
@@ -332,10 +270,8 @@ body.dark-mode .levees-header {
 
 .levees-clock {
     padding: 8px 12px;
-
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 10px;
-
     background: rgba(0, 0, 0, 0.35);
 }
 
@@ -361,10 +297,6 @@ body.dark-mode .levees-header {
     letter-spacing: 0.08em;
 }
 
-body.dark-mode .levees-date small {
-    color: var(--bd-muted);
-}
-
 /* =========================================================
    ERREUR
 ========================================================= */
@@ -372,13 +304,10 @@ body.dark-mode .levees-date small {
 .levees-error {
     padding: 15px 20px;
     margin-bottom: 20px;
-
     background: #fef2f2;
     color: #b91c1c;
-
     border: 1px solid #fecaca;
     border-radius: 10px;
-
     font-size: 13px;
     font-weight: 600;
 }
@@ -397,39 +326,26 @@ body.dark-mode .levees-error {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-
     gap: 14px;
-
     padding: 14px 18px;
     margin-bottom: 18px;
-
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 14px;
-
     background: linear-gradient(180deg, var(--bd-panel-2), var(--bd-panel));
-
     box-shadow: 0 10px 28px rgba(15, 8, 40, 0.22);
 }
-
-/* ------- RECHERCHE ------- */
 
 .levees-search {
     flex: 1;
     min-width: 220px;
-
     height: 50px;
-
     display: flex;
     align-items: center;
     gap: 12px;
-
     padding: 0 15px;
-
     border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 10px;
-
     background: rgba(255, 255, 255, 0.05);
-
     transition: 0.2s ease;
 }
 
@@ -447,14 +363,11 @@ body.dark-mode .levees-error {
 .levees-search input {
     width: 100%;
     height: 100%;
-
     border: none;
     outline: none;
-
     background: transparent;
     color: var(--bd-warm);
     caret-color: var(--bd-accent);
-
     font-family: var(--lv-mono);
     font-size: 13px;
     letter-spacing: 0.03em;
@@ -463,8 +376,6 @@ body.dark-mode .levees-error {
 .levees-search input::placeholder {
     color: var(--bd-muted);
 }
-
-/* ------- FILTRE ------- */
 
 .levees-filter {
     display: flex;
@@ -481,22 +392,16 @@ body.dark-mode .levees-error {
 .levees-filter select {
     height: 48px;
     min-width: 170px;
-
     padding: 0 13px;
-
     border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 9px;
-
     outline: none;
-
     background: rgba(255, 255, 255, 0.05);
     color: var(--bd-warm);
-
     font-family: var(--lv-display);
     font-size: 16px;
     font-weight: 600;
     letter-spacing: 0.1em;
-
     cursor: pointer;
 }
 
@@ -509,7 +414,9 @@ body.dark-mode .levees-error {
     color: var(--bd-warm);
 }
 
-/* ------- NAVIGATION SEMAINES ------- */
+/* =========================================================
+   NAVIGATION PÉRIODE
+========================================================= */
 
 .levees-week-nav {
     display: flex;
@@ -520,20 +427,15 @@ body.dark-mode .levees-error {
 .week-btn {
     width: 42px;
     height: 42px;
-
     display: flex;
     align-items: center;
     justify-content: center;
-
     border: 1px solid rgba(196, 161, 255, 0.45);
     border-radius: 9px;
-
     background: transparent;
     color: var(--bd-accent);
-
     font-size: 20px;
     font-weight: 800;
-
     cursor: pointer;
     transition: 0.2s;
 }
@@ -546,19 +448,15 @@ body.dark-mode .levees-error {
 .week-btn-today {
     height: 42px;
     padding: 0 18px;
-
     border: 1px solid rgba(196, 161, 255, 0.45);
     border-radius: 9px;
-
     background: transparent;
     color: var(--bd-accent);
-
     font-family: var(--lv-display);
     font-size: 15px;
     font-weight: 700;
     letter-spacing: 0.12em;
     text-transform: uppercase;
-
     cursor: pointer;
     transition: 0.2s;
 }
@@ -575,24 +473,17 @@ body.dark-mode .levees-error {
     box-shadow: 0 6px 18px rgba(139, 92, 246, 0.45);
 }
 
-/* ------- REFRESH ------- */
-
 .levees-refresh {
     width: 50px;
     height: 50px;
-
     display: flex;
     align-items: center;
     justify-content: center;
-
     border: 1px solid rgba(196, 161, 255, 0.45);
     border-radius: 10px;
-
     background: transparent;
     color: var(--bd-accent);
-
     font-size: 22px;
-
     cursor: pointer;
     transition: 0.2s;
 }
@@ -609,12 +500,9 @@ body.dark-mode .levees-error {
 
 .levees-board {
     overflow: hidden;
-
     border: 1px solid rgba(196, 161, 255, 0.3);
     border-radius: 18px;
-
     background: var(--bd-night);
-
     box-shadow: 0 22px 60px rgba(15, 8, 40, 0.35);
 }
 
@@ -624,27 +512,19 @@ body.dark-mode .levees-error {
 
 .departure-banner {
     position: relative;
-
     min-height: 82px;
-
     display: flex;
     align-items: center;
     justify-content: space-between;
-
     padding: 0 28px;
-
     background: linear-gradient(90deg, var(--bd-panel-3), var(--bd-panel));
-
     border-bottom: 1px solid var(--bd-line);
 }
 
-/* marquage jaune de piste sous le bandeau */
 .departure-banner::after {
     content: "";
     position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    left: 0; right: 0; bottom: 0;
     height: 3px;
     background: repeating-linear-gradient(
         90deg,
@@ -658,7 +538,6 @@ body.dark-mode .levees-error {
     display: inline-flex;
     align-items: center;
     gap: 14px;
-
     color: var(--bd-accent);
     font-family: var(--lv-display);
     font-size: 24px;
@@ -688,34 +567,20 @@ body.dark-mode .levees-error {
 }
 
 /* =========================================================
-   COLONNES
+   COLONNES (7) — alignées avec les lignes
 ========================================================= */
 
 .levees-columns {
     display: grid;
-
-    grid-template-columns:
-        125px
-        175px
-        minmax(170px, 1fr)
-        200px
-        minmax(200px, 1.4fr)
-        175px;
-
+    grid-template-columns: var(--lv-grid);
     min-height: 60px;
-
     align-items: center;
-
     background: var(--bd-panel-deep);
-
     border-bottom: 1px solid var(--bd-line);
-
     color: var(--bd-accent);
-
     font-family: var(--lv-display);
     font-size: 15px;
     font-weight: 700;
-
     letter-spacing: 0.22em;
 }
 
@@ -723,8 +588,9 @@ body.dark-mode .levees-error {
     display: flex;
     flex-direction: column;
     gap: 3px;
-
     padding: 0 18px;
+    align-items: flex-start;
+    justify-content: center;
 }
 
 .levees-columns > div small {
@@ -734,26 +600,15 @@ body.dark-mode .levees-error {
 }
 
 /* =========================================================
-   LIGNES
+   LIGNES (7) — même grille que les colonnes
 ========================================================= */
 
 .levee-row {
     display: grid;
-
-    grid-template-columns:
-        125px
-        175px
-        minmax(170px, 1fr)
-        200px
-        minmax(200px, 1.4fr)
-        175px;
-
+    grid-template-columns: var(--lv-grid);
     min-height: 84px;
-
     align-items: center;
-
     border-bottom: 1px solid var(--bd-line);
-
     transition: 0.18s;
 }
 
@@ -768,9 +623,10 @@ body.dark-mode .levees-error {
 
 .levee-row > div {
     padding: 0 18px;
-
     color: var(--bd-text);
     font-size: 13px;
+    display: flex;
+    align-items: center;
 }
 
 /* =========================================================
@@ -779,9 +635,8 @@ body.dark-mode .levees-error {
 
 .levee-date-cell strong {
     color: var(--bd-text-strong);
-    font: 500 14px / 1 var(--lv-mono);
+    font: 500 16px / 1 var(--lv-mono);
     letter-spacing: 0.02em;
-    font-size: 16px;
 }
 
 .levee-time-cell strong {
@@ -791,24 +646,17 @@ body.dark-mode .levees-error {
     font-size: 18px;
 }
 
-/* la chapelle ressemble à un numéro de porte d'embarquement :
-   pastille violette, texte blanc (contraste élevé) */
 .levee-chapelle-cell span {
     display: inline-block;
-
     padding: 7px 16px;
-
     border-radius: 6px;
-
     background: linear-gradient(135deg, var(--bd-pill-from), var(--bd-pill-to));
     color: #ffffff;
-
     font-family: var(--lv-display);
     font-size: 18px;
     font-weight: 700;
     letter-spacing: 0.1em;
     text-transform: uppercase;
-
     box-shadow: 0 0 0 2px rgba(201, 169, 255, 0.35),
         0 6px 16px rgba(91, 33, 182, 0.55);
 }
@@ -838,17 +686,13 @@ body.dark-mode .levees-error {
     display: inline-flex;
     align-items: center;
     gap: 9px;
-
     padding: 8px 14px;
-
     border: 1px solid currentColor;
     border-radius: 20px;
-
     font-family: var(--lv-display);
     font-size: 15px;
     font-weight: 700;
     letter-spacing: 0.14em;
-
     white-space: nowrap;
 }
 
@@ -882,16 +726,44 @@ body.dark-mode .levees-error {
 }
 
 @keyframes statusBlink {
-    50% {
-        opacity: 0.45;
-    }
+    50% { opacity: 0.45; }
 }
 
 @keyframes dotPulse {
-    50% {
-        opacity: 0.35;
-        transform: scale(0.8);
-    }
+    50% { opacity: 0.35; transform: scale(0.8); }
+}
+
+/* =========================================================
+   BOUTON MODIFIER (dans la ligne)
+========================================================= */
+
+.levee-actions-cell {
+    justify-content: flex-end;
+}
+
+.btn-edit-row {
+    padding: 8px 14px;
+    border: 1px solid rgba(196, 161, 255, 0.45);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--bd-accent);
+    font-family: var(--lv-display);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: 0.18s;
+}
+
+.btn-edit-row:hover:not(:disabled) {
+    background: rgba(196, 161, 255, 0.15);
+    border-color: var(--bd-accent);
+}
+
+.btn-edit-row:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
 }
 
 /* =========================================================
@@ -900,14 +772,11 @@ body.dark-mode .levees-error {
 
 .levees-empty {
     min-height: 240px;
-
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-
     gap: 14px;
-
     color: var(--bd-muted);
     font-family: var(--lv-display);
     font-size: 16px;
@@ -919,17 +788,13 @@ body.dark-mode .levees-error {
 .loading-icon {
     width: 50px;
     height: 50px;
-
     display: flex;
     align-items: center;
     justify-content: center;
-
     border: 1px solid rgba(196, 161, 255, 0.35);
     border-radius: 50%;
-
     background: rgba(196, 161, 255, 0.1);
     color: var(--bd-accent);
-
     font-size: 22px;
 }
 
@@ -938,21 +803,16 @@ body.dark-mode .levees-error {
 }
 
 @keyframes rotation {
-    from {
-        transform: rotate(0deg);
-    }
-    to {
-        transform: rotate(360deg);
-    }
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
 }
 
 /* =========================================================
-   PAGINATION (composant existant, posé sur une plaque claire)
+   PAGINATION
 ========================================================= */
 
 .board-pagination {
     padding: 12px 18px;
-
     background: var(--lv-surface);
     border-top: 1px solid var(--lv-border);
 }
@@ -963,45 +823,27 @@ body.dark-mode .levees-error {
 
 .levees-footer {
     min-height: 60px;
-
     display: flex;
     align-items: center;
     justify-content: space-between;
-
     padding: 0 24px;
-
     background: var(--bd-panel-deep);
-
     border-top: 1px solid var(--bd-line);
-
     color: var(--bd-muted);
     font: 500 11px / 1 var(--lv-mono);
-
     letter-spacing: 0.14em;
 }
 
 /* =========================================================
-   RESPONSIVE TABLETTE
+   RESPONSIVE
 ========================================================= */
 
 @media (max-width: 1200px) {
-    .levees-page {
-        padding: 25px;
-    }
-
-    .levees-board {
-        overflow-x: auto;
-    }
-
+    .levees-page { padding: 25px; }
+    .levees-board { overflow-x: auto; }
     .levees-columns,
-    .levee-row {
-        min-width: 1150px;
-    }
+    .levee-row { min-width: 1180px; }
 }
-
-/* =========================================================
-   RESPONSIVE TABLETTE PETITE
-========================================================= */
 
 @media (max-width: 900px) {
     .levees-header {
@@ -1009,121 +851,67 @@ body.dark-mode .levees-error {
         padding: 20px;
         flex-wrap: wrap;
     }
-
-    .levees-title {
-        width: 100%;
-    }
-
+    .levees-title { width: 100%; }
     .levees-header-right {
         width: 100%;
         justify-content: space-between;
     }
-
-    .levees-toolbar {
-        flex-wrap: wrap;
-    }
-
-    .levees-search {
-        width: 100%;
-    }
-
-    .levees-filter {
-        flex: 1;
-    }
-
-    .levees-filter select {
-        flex: 1;
-    }
+    .levees-toolbar { flex-wrap: wrap; }
+    .levees-search { width: 100%; }
+    .levees-filter { flex: 1; }
+    .levees-filter select { flex: 1; }
 }
 
-/* =========================================================
-   RESPONSIVE MOBILE
-========================================================= */
-
 @media (max-width: 600px) {
-    .levees-page {
-        padding: 16px;
-    }
-
+    .levees-page { padding: 16px; }
     .levees-header {
         align-items: flex-start;
         flex-direction: column;
-
         padding: 20px;
     }
-
     .levees-title strong {
         font-size: 26px;
         letter-spacing: 0.1em;
     }
-
     .levees-header-right {
         flex-direction: column;
         align-items: flex-start;
         gap: 14px;
     }
-
-    .levees-date {
-        align-items: flex-start;
-    }
-
+    .levees-date { align-items: flex-start; }
     .levees-toolbar {
         flex-direction: column;
         align-items: stretch;
     }
-
-    .levees-search {
-        width: 100%;
-    }
-
-    .levees-filter {
-        width: 100%;
-    }
-
-    .levees-filter select {
-        width: 100%;
-    }
-
+    .levees-search { width: 100%; }
+    .levees-filter { width: 100%; }
+    .levees-filter select { width: 100%; }
     .levees-week-nav {
         width: 100%;
         justify-content: space-between;
     }
-
-    .week-btn-today {
-        flex: 1;
-    }
-
-    .levees-refresh {
-        width: 100%;
-    }
-
+    .week-btn-today { flex: 1; }
+    .levees-refresh { width: 100%; }
     .departure-banner {
         padding: 18px;
         min-height: 90px;
     }
-
     .departure-banner strong {
         font-size: 19px;
         letter-spacing: 0.12em;
     }
-
-    .departure-number {
-        display: none;
-    }
-
+    .departure-number { display: none; }
     .levees-footer {
         flex-direction: column;
         align-items: flex-start;
         justify-content: center;
         gap: 6px;
-
         padding: 15px 18px;
     }
 }
 
 /* =====================================================
-   LEVÉE TERMINÉE (comme un vol parti)
-   → on garde un texte lisible, seules les couleurs s'adoucissent
+   LEVÉE TERMINÉE
 ===================================================== */
 
 .levee-row.levee-terminee {
@@ -1157,10 +945,6 @@ body.dark-mode .levees-error {
     box-shadow: none;
 }
 
-/* =====================================================
-   STATUT TERMINÉ
-===================================================== */
-
 .levee-status.termine {
     background: rgba(251, 113, 133, 0.12);
     color: var(--bd-red);
@@ -1175,7 +959,251 @@ body.dark-mode .levee-status.termine {
 }
 
 /* =====================================================
-   ACCESSIBILITÉ : pas d'animation si l'utilisateur la refuse
+   DRAG & DROP
+===================================================== */
+
+.levee-row { cursor: grab; }
+.levee-row.dragging { opacity: 0.45; cursor: grabbing; }
+
+.levee-row.drag-over {
+    outline: 2px dashed var(--bd-accent);
+    outline-offset: -2px;
+    background: rgba(196, 161, 255, 0.12);
+}
+
+.levee-row.levee-terminee {
+    cursor: not-allowed;
+}
+
+/* =====================================================
+   MODALE D'ÉDITION — thème tableau
+===================================================== */
+
+.levees-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 5, 25, 0.7);
+    backdrop-filter: blur(3px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    padding: 20px;
+}
+
+.levees-modal {
+    background: linear-gradient(180deg, var(--bd-panel-2), var(--bd-panel));
+    border: 1px solid rgba(196, 161, 255, 0.35);
+    border-radius: 16px;
+    padding: 24px 26px;
+    width: min(560px, 100%);
+    max-height: 90vh;
+    overflow-y: auto;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    color: var(--bd-text);
+}
+
+.levees-modal h3 {
+    margin: 0 0 6px 0;
+    color: var(--bd-accent);
+    font-family: var(--lv-display);
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+}
+
+.levees-modal-sub {
+    margin: 0 0 20px 0;
+    color: var(--bd-muted);
+    font: 500 12px / 1.4 var(--lv-mono);
+    letter-spacing: 0.08em;
+    border-bottom: 1px solid var(--bd-line);
+    padding-bottom: 14px;
+}
+
+.levees-modal .form-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.levees-modal .form-field label {
+    color: var(--bd-accent);
+    font: 700 11px / 1 var(--lv-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.22em;
+}
+
+.levees-modal .form-field input,
+.levees-modal .form-field select {
+    padding: 11px 13px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--bd-warm);
+    font-family: var(--lv-mono);
+    font-size: 14px;
+    letter-spacing: 0.03em;
+    outline: none;
+    transition: 0.18s;
+}
+
+.levees-modal .form-field input:focus,
+.levees-modal .form-field select:focus {
+    border-color: var(--bd-accent);
+    box-shadow: 0 0 0 3px rgba(196, 161, 255, 0.15);
+}
+
+.levees-modal .form-field select option {
+    background: var(--bd-panel);
+    color: var(--bd-warm);
+}
+
+.levees-modal .form-field small {
+    color: var(--bd-muted);
+    font: 500 11px / 1.4 var(--lv-mono);
+    letter-spacing: 0.05em;
+}
+
+/* Champ heure combiné : select proposé + saisie libre */
+.heure-picker {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+}
+
+.heure-picker select,
+.heure-picker input {
+    width: 100%;
+}
+
+.heure-picker input {
+    min-width: 110px;
+    max-width: 130px;
+    padding: 11px 13px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--bd-warm);
+    font-family: var(--lv-mono);
+    font-size: 14px;
+    letter-spacing: 0.05em;
+    outline: none;
+    text-align: center;
+}
+
+.heure-picker input:focus {
+    border-color: var(--bd-accent);
+    box-shadow: 0 0 0 3px rgba(196, 161, 255, 0.15);
+}
+
+.heure-picker input::-webkit-calendar-picker-indicator {
+    filter: invert(0.85);
+    cursor: pointer;
+}
+
+/* Badges de disponibilité */
+.heure-dispo {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.heure-chip {
+    padding: 4px 10px;
+    border: 1px solid rgba(196, 161, 255, 0.45);
+    border-radius: 20px;
+    background: transparent;
+    color: var(--bd-accent);
+    font-family: var(--lv-mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    transition: 0.15s;
+}
+
+.heure-chip:hover {
+    background: rgba(196, 161, 255, 0.15);
+}
+
+.heure-chip.occupe {
+    border-color: rgba(251, 191, 36, 0.6);
+    color: var(--bd-orange);
+}
+
+.heure-chip.occupe:hover {
+    background: rgba(251, 191, 36, 0.12);
+}
+
+/* Avertissement conflit */
+.levees-modal-warning {
+    background: rgba(251, 191, 36, 0.1);
+    border: 1px solid rgba(251, 191, 36, 0.5);
+    color: var(--bd-orange);
+    padding: 11px 14px;
+    border-radius: 9px;
+    font: 500 12px / 1.5 var(--lv-mono);
+    letter-spacing: 0.04em;
+    margin-bottom: 16px;
+}
+
+/* Actions */
+.levees-modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 22px;
+    padding-top: 16px;
+    border-top: 1px solid var(--bd-line);
+}
+
+.levees-modal-actions button {
+    padding: 10px 20px;
+    border-radius: 9px;
+    font-family: var(--lv-display);
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: 0.18s;
+    border: 1px solid transparent;
+}
+
+.levees-modal-actions .secondary-button {
+    background: transparent;
+    color: var(--bd-muted);
+    border-color: rgba(196, 161, 255, 0.35);
+}
+
+.levees-modal-actions .secondary-button:hover:not(:disabled) {
+    background: rgba(196, 161, 255, 0.1);
+    color: var(--bd-accent);
+}
+
+.levees-modal-actions .primary-button {
+    background: linear-gradient(135deg, #d9c2ff, var(--bd-accent-deep));
+    color: #1a0b36;
+    box-shadow: 0 6px 18px rgba(139, 92, 246, 0.4);
+}
+
+.levees-modal-actions .primary-button:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 10px 24px rgba(139, 92, 246, 0.55);
+}
+
+.levees-modal-actions button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+}
+
+/* =====================================================
+   ACCESSIBILITÉ
 ===================================================== */
 
 @media (prefers-reduced-motion: reduce) {
@@ -1184,6 +1212,6 @@ body.dark-mode .levee-status.termine {
     .levee-status.attente,
     .status-dot,
     .loading-icon {
-        animation: none !important;
+        animation: none    ;
     }
 }

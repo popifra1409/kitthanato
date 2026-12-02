@@ -14,8 +14,15 @@ function ProtectedRoute({ children, permission, allowedRoles = [] }) {
         return <Navigate to="/" replace />;
     }
 
-    if (permission && !can(permission)) {
-        return <Navigate to="/acces-refuse" replace />;
+    /* Vérifie une permission unique OU un tableau (union) */
+    if (permission) {
+        const permis = Array.isArray(permission)
+            ? permission.some((p) => can(p))
+            : can(permission);
+
+        if (!permis) {
+            return <Navigate to="/acces-refuse" replace />;
+        }
     }
 
     if (allowedRoles.length > 0 && !hasRole(allowedRoles)) {

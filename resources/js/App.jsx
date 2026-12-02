@@ -34,7 +34,9 @@ const PAGES = [
     { path: "/Sortie", permission: "sorties.view", element: <Sortie /> },
     { path: "/Statistiques", permission: "statistiques.view", element: <Statistiques /> },
     { path: "/declarations", permission: "declarations.view", element: <DashboardDeclaration /> },
-    {path: "/Parametres", permission: [
+    {
+        path: "/Parametres",
+        permission: [
             "utilisateurs.view",
             "roles.view",
             "referentiels.manage",
@@ -43,26 +45,30 @@ const PAGES = [
         ],
         element: <Parametres />,
     },
-{
-  path: "/certificatgenremort",
-  permission: "certificatgenremort.view",
-  element: <GenreDeMort />,
-},
-{
-  path: "/certificatgenremort/:depotId",
-  permission: "certificatgenremort.view",
-  element: <GenreDeMort />,
-},
-{
-path: "/constatdeces",
-  permission: "constatdeces.view",
-  element: <CertificatConstatDeces />,
-},
-{
-  path: "/constatdeces/:depotId",
-  permission: "constatdeces.view",
-  element: <CertificatConstatDeces />,
-},
+
+    /* ---------- CERTIFICAT DE GENRE DE MORT ---------- */
+    {
+        path: "/certificatgenremort",
+        permission: "genredemort.view",          // ← corrigé
+        element: <GenreDeMort />,
+    },
+    {
+        path: "/certificatgenremort/:depotId",
+        permission: "genredemort.view",          // ← corrigé
+        element: <GenreDeMort />,
+    },
+
+    /* ---------- CONSTAT DE DÉCÈS ---------- */
+    {
+        path: "/constatdeces",
+        permission: "constatdeces.view",
+        element: <CertificatConstatDeces />,
+    },
+    {
+        path: "/constatdeces/:depotId",
+        permission: "constatdeces.view",
+        element: <CertificatConstatDeces />,
+    },
 ];
 
 function App() {

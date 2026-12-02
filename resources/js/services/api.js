@@ -77,6 +77,8 @@ export const recherche = {
 
 export const levees = {
     list: (params) => get("/levees", params),
+    deplacer: (id, payload) => post(`/levees/${id}/deplacer`, payload),
+    echanger: (idA, idB) => post("/levees/echanger", { id_a: idA, id_b: idB }),
 };
 
 export const declarations = {
@@ -111,9 +113,12 @@ export const prestations = {
 };
 
 export const tarifs = {
-   list: () => get("/tarifs-conservation"),
+    list: () => get("/tarifs-conservation"),
+    create: (donnees) => post("/tarifs-conservation", donnees),
     update: (id, prix) => put(`/tarifs-conservation/${id}`, { prix }),
+    remove: (id) => del(`/tarifs-conservation/${id}`),
 };
+
 
 export const chapelles = {
     ...ressource("chapelles"),

@@ -8,7 +8,6 @@ import api, { asList } from "../services/api";
    OUTILS DATE
 ===================================================== */
 
-/** Retourne le lundi de la semaine contenant `date` */
 const getLundi = (date) => {
     const d = new Date(date);
     const jour = d.getDay();
@@ -18,7 +17,6 @@ const getLundi = (date) => {
     return d;
 };
 
-/** Retourne le dimanche de la semaine contenant `date` */
 const getDimanche = (date) => {
     const lundi = getLundi(date);
     const d = new Date(lundi);
@@ -27,7 +25,6 @@ const getDimanche = (date) => {
     return d;
 };
 
-/** Formate une date en YYYY-MM-DD (sans timezone) */
 const formatDatePourComparaison = (date) => {
     const d = new Date(date);
     const y = d.getFullYear();
@@ -36,7 +33,6 @@ const formatDatePourComparaison = (date) => {
     return `${y}-${m}-${j}`;
 };
 
-/** Affiche une plage de dates en français */
 const formatPlage = (debut, fin) => {
     const opts = { day: "2-digit", month: "long", year: "numeric" };
     return `${debut.toLocaleDateString("fr-FR", opts)} → ${fin.toLocaleDateString(
@@ -45,32 +41,32 @@ const formatPlage = (debut, fin) => {
     )}`;
 };
 
-/* =====================================================
-   ⚠️ CHAPELLES AUTORISÉES POUR LE PLANNING DES LEVÉES
-===================================================== */
-
-const CHAPELLES_AUTORISEES = [
-    "petite chapelle",
-    "grande chapelle",
-];
-
-/**
- * Vérifie si la chapelle est autorisée pour le planning
- * (insensible à la casse et aux accents)
- */
-const chapelleAutorisee = (chapelle) => {
-    if (!chapelle) return false;
-
-    const valeur = String(chapelle)
+const normaliser = (v) =>
+    String(v || "")
         .trim()
         .toLowerCase()
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "");
 
-    return CHAPELLES_AUTORISEES.some((autorisee) =>
-        valeur.includes(autorisee)
-    );
+/* =====================================================
+   CRÉNEAUX (à ajuster)
+===================================================== */
+
+const CRENEAU_DUREE_MIN = 20;
+const DEBUT_JOURNEE_MIN = 8 * 60;
+const FIN_JOURNEE_MIN = 18 * 60;
+
+const genererCreneaux = () => {
+    const liste = [];
+    for (let m = DEBUT_JOURNEE_MIN; m + CRENEAU_DUREE_MIN <= FIN_JOURNEE_MIN; m += CRENEAU_DUREE_MIN) {
+        const h = String(Math.floor(m / 60)).padStart(2, "0");
+        const mn = String(m % 60).padStart(2, "0");
+        liste.push(`${h}:${mn}`);
+    }
+    return liste;
 };
+
+const TOUS_LES_CRENEAUX = genererCreneaux();
 
 /* =====================================================
    COMPOSANT
@@ -85,91 +81,39 @@ function PlanningLevees() {
 
     const [error, setError] = useState("");
 
-    /* ---------- Semaine de référence (offset en semaines) ---------- */
-    const [offsetSemaine, setOffsetSemaine] = useState(0);
+    /* Chapelles autorisées (paramètres) */
+    const [chapellesAutorisees, setChapellesAutorisees] = useState([]);
+
+    /* Période */
+    const [modeAffichage, setModeAffichage] = useState("SEMAINE");
+    const [offsetPeriode, setOffsetPeriode] = useState(0);
+
+    /* Drag & drop */
+    const [dragId, setDragId] = useState(null);
+    const [dragOverId, setDragOverId] = useState(null);
+
+    /* Modale */
+    const [modaleEdit, setModaleEdit] = useState({
+        open: false,
+        levee: null,
+        date: "",
+        heure: "",
+        chapelle: "",
+        loading: false,
+    });
 
     /* =====================================================
-       CALCUL DE LA SEMAINE AFFICHÉE
-    ===================================================== */
-
-    const semaine = useMemo(() => {
-        const aujourdHui = new Date();
-        const reference = new Date(aujourdHui);
-        reference.setDate(reference.getDate() + offsetSemaine * 7);
-
-        const lundi = getLundi(reference);
-        const dimanche = getDimanche(reference);
-
-        return {
-            lundi,
-            dimanche,
-            lundiStr: formatDatePourComparaison(lundi),
-            dimancheStr: formatDatePourComparaison(dimanche),
-        };
-    }, [offsetSemaine]);
-
-    /* =====================================================
-       NORMALISER UN STATUT
-    ===================================================== */
-
-    const normaliserStatut = (statut) => {
-        return String(statut || "")
-            .trim()
-            .toUpperCase()
-            .normalize("NFD")
-            .replace(/[\u0300-\u036f]/g, "");
-    };
-
-    /* =====================================================
-       VÉRIFIER SI LA SORTIE EST TERMINÉE
-    ===================================================== */
-
-    const sortieEstTerminee = (levee) => {
-        const statutSortie = normaliserStatut(levee?.sortie?.statut);
-        return (
-            statutSortie === "TERMINE" ||
-            statutSortie === "TERMINEE" ||
-            statutSortie === "VALIDE" ||
-            statutSortie === "VALIDEE"
-        );
-    };
-
-    /* =====================================================
-       VÉRIFIER SI LA DATE + HEURE SONT PASSÉES
-    ===================================================== */
-
-    const leveeEstPassee = (levee) => {
-        const dateLevee = getDateLevee(levee);
-        const heureLevee = getHeureLevee(levee);
-
-        if (!dateLevee) return false;
-
-        const dateStr = String(dateLevee).substring(0, 10);
-        const heureStr = heureLevee
-            ? String(heureLevee).substring(0, 5)
-            : "00:00";
-
-        const dateHeureLevee = new Date(`${dateStr}T${heureStr}:00`);
-
-        if (Number.isNaN(dateHeureLevee.getTime())) return false;
-
-        return dateHeureLevee < new Date();
-    };
-
-    /* =====================================================
-       CHARGER LES LEVÉES
+       CHARGEMENT
     ===================================================== */
 
     const chargerLevees = async () => {
         try {
             setLoading(true);
             setError("");
-
             const liste = asList(await api.levees.list());
-
             setLevees(liste);
-        } catch (error) {
-            console.error("ERREUR CHARGEMENT LEVÉES :", error);
+        } catch (err) {
+            console.error("ERREUR CHARGEMENT LEVÉES :", err);
             setError("Impossible de charger le planning des levées.");
             setLevees([]);
         } finally {
@@ -177,9 +121,46 @@ function PlanningLevees() {
         }
     };
 
+    const chargerChapelles = async () => {
+        try {
+            const liste = asList(await api.chapelles.list());
+            setChapellesAutorisees(liste);
+        } catch (err) {
+            console.error("ERREUR CHARGEMENT CHAPELLES :", err);
+            setChapellesAutorisees([]);
+        }
+    };
+
     useEffect(() => {
         chargerLevees();
+        chargerChapelles();
     }, []);
+
+    /* =====================================================
+       CHAPELLE AUTORISÉE
+    ===================================================== */
+
+    const chapelleAutorisee = (chapelle) => {
+        if (!chapelle) return false;
+        const valeur = normaliser(chapelle);
+        return chapellesAutorisees.some((c) => normaliser(c.nom) === valeur);
+    };
+
+    /* =====================================================
+       STATUTS
+    ===================================================== */
+
+    const normaliserStatut = (statut) =>
+        String(statut || "")
+            .trim()
+            .toUpperCase()
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "");
+
+    const sortieEstTerminee = (levee) => {
+        const s = normaliserStatut(levee?.sortie?.statut);
+        return ["TERMINE", "TERMINEE", "VALIDE", "VALIDEE"].includes(s);
+    };
 
     /* =====================================================
        GETTERS
@@ -187,13 +168,11 @@ function PlanningLevees() {
 
     const getSortie = (levee) => levee?.sortie || null;
 
-    const getDepot = (levee) =>
-        levee?.sortie?.depot || levee?.depot || null;
+    const getDepot = (levee) => levee?.sortie?.depot || levee?.depot || null;
 
     const getNomDefunt = (levee) => {
         const depot = getDepot(levee);
         if (!depot) return "—";
-
         const nom = `${depot.nom || ""} ${depot.prenom || ""}`.trim();
         return nom || "—";
     };
@@ -206,18 +185,11 @@ function PlanningLevees() {
     const getChapelle = (levee) => {
         const sortie = getSortie(levee);
         const depot = getDepot(levee);
-
-        return (
-            levee?.chapelle ||
-            sortie?.chapelle ||
-            depot?.chapelle ||
-            "—"
-        );
+        return levee?.chapelle || sortie?.chapelle || depot?.chapelle || "—";
     };
 
     const getDateLevee = (levee) => {
         const sortie = getSortie(levee);
-
         return (
             levee?.date ||
             levee?.date_levee ||
@@ -229,7 +201,6 @@ function PlanningLevees() {
 
     const getHeureLevee = (levee) => {
         const sortie = getSortie(levee);
-
         return (
             levee?.heure ||
             levee?.heure_levee ||
@@ -239,47 +210,21 @@ function PlanningLevees() {
         );
     };
 
-    /* =====================================================
-       STATUT DE LA LEVÉE (avec TERMINÉ auto)
-    ===================================================== */
-
-    const getStatutLevee = (levee) => {
-        if (leveeEstPassee(levee)) {
-            return "TERMINÉ";
-        }
-
-        const statut = normaliserStatut(levee?.statut);
-
-        if (statut.includes("CONFIRM")) return "CONFIRMÉ";
-        if (statut.includes("ATTENTE")) return "EN ATTENTE";
-        if (statut.includes("TERMIN")) return "TERMINÉ";
-
-        return "PLANIFIÉ";
-    };
-
-    const getStatutClass = (statut) => {
-        const v = normaliserStatut(statut);
-
-        if (v.includes("TERMIN")) return "termine";
-        if (v.includes("CONFIRM")) return "confirme";
-        if (v.includes("ATTENTE")) return "attente";
-
-        return "planifie";
+    const getDateComparable = (levee) => {
+        const date = getDateLevee(levee);
+        if (!date) return "";
+        return String(date).substring(0, 10);
     };
 
     const afficherDate = (date) => {
         if (!date) return "—";
-
         const valeur = String(date);
-
         if (/^\d{4}-\d{2}-\d{2}/.test(valeur)) {
             const [annee, mois, jour] = valeur.substring(0, 10).split("-");
             return `${jour}/${mois}/${annee}`;
         }
-
         const resultat = new Date(date);
         if (Number.isNaN(resultat.getTime())) return "—";
-
         return resultat.toLocaleDateString("fr-FR");
     };
 
@@ -289,54 +234,98 @@ function PlanningLevees() {
     };
 
     /* =====================================================
-       EXTRAIRE LA DATE COMPARABLE
+       LEVÉE PASSÉE ?
     ===================================================== */
 
-    const getDateComparable = (levee) => {
-        const date = getDateLevee(levee);
-        if (!date) return "";
-        return String(date).substring(0, 10);
+    const leveeEstPassee = (levee) => {
+        const dateLevee = getDateLevee(levee);
+        const heureLevee = getHeureLevee(levee);
+        if (!dateLevee) return false;
+
+        const dateStr = String(dateLevee).substring(0, 10);
+        const heureStr = heureLevee ? String(heureLevee).substring(0, 5) : "00:00";
+        const dateHeure = new Date(`${dateStr}T${heureStr}:00`);
+        if (Number.isNaN(dateHeure.getTime())) return false;
+        return dateHeure < new Date();
     };
 
     /* =====================================================
-       ⚠️ FILTRER PAR SEMAINE + SORTIE TERMINÉE + CHAPELLE
+       STATUT AFFICHÉ
     ===================================================== */
 
-    const leveesDeLaSemaine = useMemo(() => {
-        return levees.filter((levee) => {
-            /* 1. Doit correspondre à une sortie terminée */
-            if (!sortieEstTerminee(levee)) return false;
+    const getStatutLevee = (levee) => {
+        if (leveeEstPassee(levee)) return "TERMINÉ";
+        const statut = normaliserStatut(levee?.statut);
+        if (statut.includes("CONFIRM")) return "CONFIRMÉ";
+        if (statut.includes("ATTENTE")) return "EN ATTENTE";
+        if (statut.includes("TERMIN")) return "TERMINÉ";
+        return "PLANIFIÉ";
+    };
 
-            /* 2. Doit être dans la semaine affichée */
-            const dateLevee = getDateComparable(levee);
-            if (!dateLevee) return false;
-
-            const dansSemaine =
-                dateLevee >= semaine.lundiStr &&
-                dateLevee <= semaine.dimancheStr;
-
-            if (!dansSemaine) return false;
-
-            /* 3. ⚠️ La chapelle doit être autorisée
-                  (Petite chapelle OU Grande chapelle) */
-            const chapelle = getChapelle(levee);
-            if (!chapelleAutorisee(chapelle)) return false;
-
-            return true;
-        });
-    }, [levees, semaine]);
+    const getStatutClass = (statut) => {
+        const v = normaliserStatut(statut);
+        if (v.includes("TERMIN")) return "termine";
+        if (v.includes("CONFIRM")) return "confirme";
+        if (v.includes("ATTENTE")) return "attente";
+        return "planifie";
+    };
 
     /* =====================================================
-       CHAPELLES DISPONIBLES DANS LA SEMAINE
+       PÉRIODE
     ===================================================== */
 
+    const periode = useMemo(() => {
+        const aujourdHui = new Date();
+
+        if (modeAffichage === "JOUR") {
+            const jour = new Date(aujourdHui);
+            jour.setDate(jour.getDate() + offsetPeriode);
+            jour.setHours(0, 0, 0, 0);
+            const fin = new Date(jour);
+            fin.setHours(23, 59, 59, 999);
+            return { debut: jour, fin };
+        }
+
+        if (modeAffichage === "MOIS") {
+            const ref = new Date(
+                aujourdHui.getFullYear(),
+                aujourdHui.getMonth() + offsetPeriode,
+                1
+            );
+            const debut = new Date(ref.getFullYear(), ref.getMonth(), 1, 0, 0, 0, 0);
+            const fin = new Date(ref.getFullYear(), ref.getMonth() + 1, 0, 23, 59, 59, 999);
+            return { debut, fin };
+        }
+
+        const reference = new Date(aujourdHui);
+        reference.setDate(reference.getDate() + offsetPeriode * 7);
+        return { debut: getLundi(reference), fin: getDimanche(reference) };
+    }, [modeAffichage, offsetPeriode]);
+
+    const debutStr = formatDatePourComparaison(periode.debut);
+    const finStr = formatDatePourComparaison(periode.fin);
+
+    /* =====================================================
+       FILTRE PÉRIODE
+    ===================================================== */
+
+    const leveesDeLaPeriode = useMemo(() => {
+        return levees.filter((levee) => {
+            if (!sortieEstTerminee(levee)) return false;
+            const dateLevee = getDateComparable(levee);
+            if (!dateLevee) return false;
+            if (dateLevee < debutStr || dateLevee > finStr) return false;
+            if (!chapelleAutorisee(getChapelle(levee))) return false;
+            return true;
+        });
+    }, [levees, debutStr, finStr, chapellesAutorisees]);
+
     const chapelles = useMemo(() => {
-        const liste = leveesDeLaSemaine
+        const liste = leveesDeLaPeriode
             .map((levee) => getChapelle(levee))
             .filter((c) => c && c !== "—");
-
         return [...new Set(liste)].sort((a, b) => a.localeCompare(b));
-    }, [leveesDeLaSemaine]);
+    }, [leveesDeLaPeriode]);
 
     /* =====================================================
        FILTRES + TRI
@@ -345,7 +334,7 @@ function PlanningLevees() {
     const leveesFiltrees = useMemo(() => {
         const recherche = search.toLowerCase().trim();
 
-        const resultat = leveesDeLaSemaine.filter((levee) => {
+        const resultat = leveesDeLaPeriode.filter((levee) => {
             const defunt = getNomDefunt(levee).toLowerCase();
             const code = getCode(levee).toLowerCase();
             const chapelle = getChapelle(levee).toLowerCase();
@@ -359,55 +348,188 @@ function PlanningLevees() {
                 statut.includes(recherche);
 
             const correspondChapelle =
-                chapelleFilter === "TOUTES" ||
-                getChapelle(levee) === chapelleFilter;
+                chapelleFilter === "TOUTES" || getChapelle(levee) === chapelleFilter;
 
             return correspondRecherche && correspondChapelle;
         });
 
-        /* Tri : non-terminées d'abord, terminées en bas */
         return resultat.sort((a, b) => {
             const aTermine = getStatutLevee(a) === "TERMINÉ";
             const bTermine = getStatutLevee(b) === "TERMINÉ";
-
-            if (aTermine !== bTermine) {
-                return aTermine ? 1 : -1;
-            }
+            if (aTermine !== bTermine) return aTermine ? 1 : -1;
 
             const dateA = getDateComparable(a);
             const dateB = getDateComparable(b);
-
-            if (dateA !== dateB) {
-                return dateA.localeCompare(dateB);
-            }
+            if (dateA !== dateB) return dateA.localeCompare(dateB);
 
             const heureA = getHeureLevee(a) || "";
             const heureB = getHeureLevee(b) || "";
-
             return heureA.localeCompare(heureB);
         });
-    }, [leveesDeLaSemaine, search, chapelleFilter]);
+    }, [leveesDeLaPeriode, search, chapelleFilter]);
 
     const paginationLevees = usePagination(leveesFiltrees, {
         tailleInitiale: 10,
-        resetKey: `${offsetSemaine}::${search}::${chapelleFilter}`,
+        resetKey: `${modeAffichage}::${offsetPeriode}::${search}::${chapelleFilter}`,
     });
 
     /* =====================================================
-       NAVIGATION SEMAINES
+       NAVIGATION
     ===================================================== */
 
-    const semainePrecedente = () => setOffsetSemaine((v) => v - 1);
-    const semaineSuivante = () => setOffsetSemaine((v) => v + 1);
-    const semaineActuelle = () => setOffsetSemaine(0);
+    const periodePrecedente = () => setOffsetPeriode((v) => v - 1);
+    const periodeSuivante = () => setOffsetPeriode((v) => v + 1);
+    const periodeActuelle = () => setOffsetPeriode(0);
+    const estPeriodeActuelle = offsetPeriode === 0;
 
-    const estSemaineActuelle = offsetSemaine === 0;
+    const changerMode = (mode) => {
+        setModeAffichage(mode);
+        setOffsetPeriode(0);
+    };
+
+    const libellePeriodeActuelle = () => {
+        if (estPeriodeActuelle) {
+            if (modeAffichage === "JOUR") return "Aujourd'hui";
+            if (modeAffichage === "MOIS") return "Mois en cours";
+            return "Semaine en cours";
+        }
+        if (modeAffichage === "JOUR") {
+            return offsetPeriode === -1 ? "Hier" : offsetPeriode === 1 ? "Demain" : `Jour ${offsetPeriode > 0 ? "+" : ""}${offsetPeriode}`;
+        }
+        if (modeAffichage === "MOIS") {
+            return offsetPeriode === -1 ? "Mois précédent" : offsetPeriode === 1 ? "Mois prochain" : `Mois ${offsetPeriode > 0 ? "+" : ""}${offsetPeriode}`;
+        }
+        return offsetPeriode === -1 ? "Semaine précédente" : offsetPeriode === 1 ? "Semaine prochaine" : `Semaine ${offsetPeriode > 0 ? "+" : ""}${offsetPeriode}`;
+    };
+
+    const actualiser = () => {
+        chargerLevees();
+        chargerChapelles();
+    };
 
     /* =====================================================
-       ACTUALISER
+       MODALE
     ===================================================== */
 
-    const actualiser = () => chargerLevees();
+    const ouvrirModification = (levee) => {
+        setModaleEdit({
+            open: true,
+            levee,
+            date: String(getDateLevee(levee)).substring(0, 10),
+            heure: afficherHeure(getHeureLevee(levee)),
+            chapelle: getChapelle(levee) === "—" ? "" : getChapelle(levee),
+            loading: false,
+        });
+    };
+
+    const fermerModale = () => {
+        if (modaleEdit.loading) return;
+        setModaleEdit({
+            open: false, levee: null, date: "", heure: "", chapelle: "", loading: false,
+        });
+    };
+
+    /* Créneaux occupés ce jour (hors levée en cours d'édition) */
+    const creneauxOccupesDuJour = useMemo(() => {
+        if (!modaleEdit.open || !modaleEdit.date) return new Set();
+        return new Set(
+            levees
+                .filter((l) => l.id !== modaleEdit.levee?.id)
+                .filter((l) => getDateComparable(l) === modaleEdit.date)
+                .map((l) => afficherHeure(getHeureLevee(l)))
+        );
+    }, [modaleEdit.open, modaleEdit.date, modaleEdit.levee, levees]);
+
+    const creneauxDisponibles = useMemo(
+        () => TOUS_LES_CRENEAUX.filter((c) => !creneauxOccupesDuJour.has(c)),
+        [creneauxOccupesDuJour]
+    );
+
+    const trouverConflit = (date, heure, idExclu) => {
+        return (
+            levees.find(
+                (l) =>
+                    l.id !== idExclu &&
+                    getDateComparable(l) === date &&
+                    afficherHeure(getHeureLevee(l)) === heure
+            ) || null
+        );
+    };
+
+    const sauvegarderModification = async () => {
+        const { levee, date, heure, chapelle } = modaleEdit;
+        if (!levee) return;
+        if (!date) {
+            setError("Veuillez renseigner une date.");
+            return;
+        }
+        if (!heure) {
+            setError("Veuillez renseigner une heure.");
+            return;
+        }
+
+        setModaleEdit((m) => ({ ...m, loading: true }));
+        setError("");
+
+        try {
+            await api.levees.deplacer(levee.id, {
+                date,
+                heure,
+                chapelle: chapelle || null,
+            });
+            setModaleEdit({
+                open: false, levee: null, date: "", heure: "", chapelle: "", loading: false,
+            });
+            await chargerLevees();
+        } catch (err) {
+            console.error("ERREUR DÉPLACEMENT :", err);
+            setError(err?.message || "Impossible de déplacer la levée.");
+            setModaleEdit((m) => ({ ...m, loading: false }));
+        }
+    };
+
+    /* =====================================================
+       ÉCHANGE
+    ===================================================== */
+
+    const echangerLevees = async (idA, idB) => {
+        if (!idA || !idB || idA === idB) return;
+        setError("");
+        try {
+            await api.levees.echanger(idA, idB);
+            await chargerLevees();
+        } catch (err) {
+            console.error("ERREUR ÉCHANGE :", err);
+            setError(err?.message || "Impossible d'échanger les levées.");
+        }
+    };
+
+    const onDragStart = (e, levee) => {
+        if (getStatutLevee(levee) === "TERMINÉ") {
+            e.preventDefault();
+            return;
+        }
+        setDragId(levee.id);
+    };
+
+    const onDragOver = (e, levee) => {
+        if (getStatutLevee(levee) === "TERMINÉ") return;
+        e.preventDefault();
+        if (dragOverId !== levee.id) setDragOverId(levee.id);
+    };
+
+    const onDrop = (e, levee) => {
+        e.preventDefault();
+        if (getStatutLevee(levee) === "TERMINÉ") {
+            setDragId(null);
+            setDragOverId(null);
+            return;
+        }
+        const source = dragId;
+        setDragId(null);
+        setDragOverId(null);
+        if (source && source !== levee.id) echangerLevees(source, levee.id);
+    };
 
     /* =====================================================
        AFFICHAGE
@@ -416,27 +538,12 @@ function PlanningLevees() {
     return (
         <div className="levees-page">
 
-            {/* HEADER */}
             <header className="levees-header">
                 <div className="levees-title">
                     <strong>PLANNING DES LEVÉES</strong>
                 </div>
-
-                <div className="levees-date">
-                    <strong>
-                        {estSemaineActuelle
-                            ? "Semaine en cours"
-                            : offsetSemaine === -1
-                            ? "Semaine précédente"
-                            : offsetSemaine === 1
-                            ? "Semaine prochaine"
-                            : `Semaine ${offsetSemaine > 0 ? "+" : ""}${offsetSemaine}`}
-                    </strong>
-                    <small>{formatPlage(semaine.lundi, semaine.dimanche)}</small>
-                </div>
             </header>
 
-            {/* ERREUR */}
             {error && <div className="levees-error">{error}</div>}
 
             {/* TOOLBAR */}
@@ -459,65 +566,48 @@ function PlanningLevees() {
                         onChange={(e) => setChapelleFilter(e.target.value)}
                     >
                         <option value="TOUTES">TOUTES</option>
-
                         {chapelles.map((chapelle) => (
-                            <option key={chapelle} value={chapelle}>
-                                {chapelle}
-                            </option>
+                            <option key={chapelle} value={chapelle}>{chapelle}</option>
                         ))}
                     </select>
                 </div>
 
-                <div className="levees-week-nav">
-                    <button
-                        type="button"
-                        className="week-btn"
-                        onClick={semainePrecedente}
-                        title="Semaine précédente"
+                <div className="levees-filter">
+                    <label>VUE PAR</label>
+                    <select
+                        value={modeAffichage}
+                        onChange={(e) => changerMode(e.target.value)}
                     >
-                        ‹
-                    </button>
-
-                    <button
-                        type="button"
-                        className={`week-btn-today ${
-                            estSemaineActuelle ? "active" : ""
-                        }`}
-                        onClick={semaineActuelle}
-                    >
-                        Cette semaine
-                    </button>
-
-                    <button
-                        type="button"
-                        className="week-btn"
-                        onClick={semaineSuivante}
-                        title="Semaine suivante"
-                    >
-                        ›
-                    </button>
+                        <option value="JOUR">JOUR</option>
+                        <option value="SEMAINE">SEMAINE</option>
+                        <option value="MOIS">MOIS</option>
+                    </select>
                 </div>
 
-                <button
-                    className="levees-refresh"
-                    onClick={actualiser}
-                    title="Actualiser"
-                >
-                    ↻
-                </button>
+                <div className="levees-week-nav">
+                    <button type="button" className="week-btn" onClick={periodePrecedente} title="Période précédente">‹</button>
+                    <button
+                        type="button"
+                        className={`week-btn-today ${estPeriodeActuelle ? "active" : ""}`}
+                        onClick={periodeActuelle}
+                    >
+                        {libellePeriodeActuelle()}
+                    </button>
+                    <button type="button" className="week-btn" onClick={periodeSuivante} title="Période suivante">›</button>
+                </div>
+
+                <button className="levees-refresh" onClick={actualiser} title="Actualiser">↻</button>
             </div>
 
             {/* BOARD */}
             <div className="levees-board">
 
                 <div className="departure-banner">
-                    <div>
-                        <strong>LEVÉES DE LA SEMAINE</strong>
-                    </div>
-
+                    <div><strong>PÉRIODE DU </strong></div>
+                    <strong>{formatPlage(periode.debut, periode.fin)}</strong>
                     <div className="departure-number">
-                        <small>LEVÉES</small>
                         <strong>{leveesFiltrees.length}</strong>
+                        <small>Levée(s)</small>
                     </div>
                 </div>
 
@@ -528,6 +618,7 @@ function PlanningLevees() {
                     <div>CODE</div>
                     <div>DÉFUNT</div>
                     <div>STATUT</div>
+                    <div>ACTIONS</div>
                 </div>
 
                 {loading ? (
@@ -538,31 +629,37 @@ function PlanningLevees() {
                 ) : leveesFiltrees.length === 0 ? (
                     <div className="levees-empty">
                         <div className="empty-icon">—</div>
-                        {estSemaineActuelle
-                            ? "AUCUNE LEVÉE PROGRAMMÉE CETTE SEMAINE"
-                            : "AUCUNE LEVÉE POUR CETTE SEMAINE"}
+                        {estPeriodeActuelle
+                            ? "AUCUNE LEVÉE PROGRAMMÉE SUR CETTE PÉRIODE"
+                            : "AUCUNE LEVÉE POUR CETTE PÉRIODE"}
                     </div>
                 ) : (
                     paginationLevees.items.map((levee) => {
                         const statut = getStatutLevee(levee);
+                        const estTerminee = statut === "TERMINÉ";
 
                         return (
                             <div
-                                className={`levee-row ${
-                                    statut === "TERMINÉ" ? "levee-terminee" : ""
-                                }`}
+                                className={[
+                                    "levee-row",
+                                    estTerminee ? "levee-terminee" : "",
+                                    dragOverId === levee.id ? "drag-over" : "",
+                                    dragId === levee.id ? "dragging" : "",
+                                ].join(" ").trim()}
                                 key={levee.id}
+                                draggable={!estTerminee}
+                                onDragStart={(e) => onDragStart(e, levee)}
+                                onDragOver={(e) => onDragOver(e, levee)}
+                                onDragLeave={() => setDragOverId(null)}
+                                onDrop={(e) => onDrop(e, levee)}
+                                onDragEnd={() => { setDragId(null); setDragOverId(null); }}
                             >
                                 <div className="levee-date-cell">
-                                    <strong>
-                                        {afficherDate(getDateLevee(levee))}
-                                    </strong>
+                                    <strong>{afficherDate(getDateLevee(levee))}</strong>
                                 </div>
 
                                 <div className="levee-time-cell">
-                                    <strong>
-                                        {afficherHeure(getHeureLevee(levee))}
-                                    </strong>
+                                    <strong>{afficherHeure(getHeureLevee(levee))}</strong>
                                 </div>
 
                                 <div className="levee-chapelle-cell">
@@ -570,9 +667,7 @@ function PlanningLevees() {
                                 </div>
 
                                 <div>
-                                    <span className="levee-code">
-                                        {getCode(levee)}
-                                    </span>
+                                    <span className="levee-code">{getCode(levee)}</span>
                                 </div>
 
                                 <div className="levee-defunt">
@@ -580,14 +675,21 @@ function PlanningLevees() {
                                 </div>
 
                                 <div>
-                                    <span
-                                        className={`levee-status ${getStatutClass(
-                                            statut
-                                        )}`}
-                                    >
+                                    <span className={`levee-status ${getStatutClass(statut)}`}>
                                         <span className="status-dot"></span>
                                         {statut}
                                     </span>
+                                </div>
+
+                                <div className="levee-actions-cell">
+                                    <button
+                                        className="btn-edit-row"
+                                        onClick={() => ouvrirModification(levee)}
+                                        disabled={estTerminee}
+                                        title={estTerminee ? "Levée terminée" : "Modifier la levée"}
+                                    >
+                                        Modifier
+                                    </button>
                                 </div>
                             </div>
                         );
@@ -607,15 +709,163 @@ function PlanningLevees() {
                 )}
 
                 <div className="levees-footer">
-                    <span>
-                        {leveesFiltrees.length} LEVÉE(S) AFFICHÉE(S)
-                    </span>
-
-                    <span>
-                        PÉRIODE : {formatPlage(semaine.lundi, semaine.dimanche)}
-                    </span>
+                    <span>{leveesFiltrees.length} LEVÉE(S) AFFICHÉE(S)</span>
+                    <span>PÉRIODE : {formatPlage(periode.debut, periode.fin)}</span>
                 </div>
             </div>
+
+            {/* =====================================================
+                MODALE D'ÉDITION
+            ===================================================== */}
+            {modaleEdit.open && modaleEdit.levee && (
+                <div className="levees-modal-overlay" onClick={fermerModale}>
+                    <div className="levees-modal" onClick={(e) => e.stopPropagation()}>
+                        <h3>Modifier la levée</h3>
+                        <p className="levees-modal-sub">
+                            {getCode(modaleEdit.levee)} — {getNomDefunt(modaleEdit.levee)}
+                        </p>
+
+                        {/* DATE */}
+                        <div className="form-field">
+                            <label>Date</label>
+                            <input
+                                type="date"
+                                value={modaleEdit.date}
+                                onChange={(e) =>
+                                    setModaleEdit((m) => ({ ...m, date: e.target.value, heure: "" }))
+                                }
+                            />
+                        </div>
+
+                        {/* HEURE — select proposé + saisie libre */}
+                        <div className="form-field">
+                            <label>Heure</label>
+
+                            <div className="heure-picker">
+                                <select
+                                    value={modaleEdit.heure}
+                                    onChange={(e) =>
+                                        setModaleEdit((m) => ({ ...m, heure: e.target.value }))
+                                    }
+                                >
+                                    <option value="">— Choisir un créneau —</option>
+
+                                    {modaleEdit.heure && (
+                                        <option value={modaleEdit.heure}>
+                                            {modaleEdit.heure} (actuelle)
+                                        </option>
+                                    )}
+
+                                    {creneauxDisponibles
+                                        .filter((c) => c !== modaleEdit.heure)
+                                        .map((c) => (
+                                            <option key={c} value={c}>
+                                                {c} — libre
+                                            </option>
+                                        ))}
+
+                                    {[...creneauxOccupesDuJour]
+                                        .sort()
+                                        .filter((c) => c !== modaleEdit.heure)
+                                        .map((c) => {
+                                            const occupant = trouverConflit(
+                                                modaleEdit.date,
+                                                c,
+                                                modaleEdit.levee.id
+                                            );
+                                            return (
+                                                <option key={`occ-${c}`} value={c}>
+                                                    {c} — occupé ({getNomDefunt(occupant)}) → échange
+                                                </option>
+                                            );
+                                        })}
+                                </select>
+
+                                <input
+                                    type="time"
+                                    step="60"
+                                    value={modaleEdit.heure}
+                                    onChange={(e) =>
+                                        setModaleEdit((m) => ({ ...m, heure: e.target.value }))
+                                    }
+                                    title="Saisir une heure librement"
+                                />
+                            </div>
+
+                            <small>
+                                {creneauxDisponibles.length} créneau(x) libre(s) ce jour.
+                                Saisir une heure occupée déclenchera un échange automatique.
+                            </small>
+
+                            {/* Badges cliquables des créneaux disponibles */}
+                            <div className="heure-dispo">
+                                {creneauxDisponibles.slice(0, 12).map((c) => (
+                                    <button
+                                        key={c}
+                                        type="button"
+                                        className="heure-chip"
+                                        onClick={() =>
+                                            setModaleEdit((m) => ({ ...m, heure: c }))
+                                        }
+                                    >
+                                        {c}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* CHAPELLE */}
+                        <div className="form-field">
+                            <label>Chapelle</label>
+                            <select
+                                value={modaleEdit.chapelle}
+                                onChange={(e) =>
+                                    setModaleEdit((m) => ({ ...m, chapelle: e.target.value }))
+                                }
+                            >
+                                <option value="">— Aucune —</option>
+                                {chapellesAutorisees.map((c) => (
+                                    <option key={c.id} value={c.nom}>{c.nom}</option>
+                                ))}
+                            </select>
+                        </div>
+
+                        {/* AVERTISSEMENT CONFLIT */}
+                        {(() => {
+                            const conflit = trouverConflit(
+                                modaleEdit.date,
+                                modaleEdit.heure,
+                                modaleEdit.levee.id
+                            );
+                            if (!conflit) return null;
+                            return (
+                                <div className="levees-modal-warning">
+                                    ⚠️ Ce créneau est déjà occupé par{" "}
+                                    <strong>{getNomDefunt(conflit)}</strong>.
+                                    Les deux levées échangeront leurs créneaux.
+                                </div>
+                            );
+                        })()}
+
+                        <div className="levees-modal-actions">
+                            <button
+                                className="secondary-button"
+                                onClick={fermerModale}
+                                disabled={modaleEdit.loading}
+                            >
+                                Annuler
+                            </button>
+                            <button
+                                className="primary-button"
+                                onClick={sauvegarderModification}
+                                disabled={modaleEdit.loading}
+                            >
+                                {modaleEdit.loading ? "Enregistrement..." : "Enregistrer"}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

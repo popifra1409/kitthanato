@@ -78,16 +78,14 @@ const calculerNombreNuits = (dateArrivee, dateSortie) => {
     }
 
     const difference = Math.round(
-    (fin.getTime() - debut.getTime()) / (1000 * 60 * 60 * 24)
-);
+        (fin.getTime() - debut.getTime()) / (1000 * 60 * 60 * 24)
+    );
 
-// sortie avant l'arrivée : 0 ; sinon chaque date touchée compte
-return difference < 0 ? 0 : difference + 1;
+    return difference < 0 ? 0 : difference + 1;
 };
 
-
 /* =========================================================
-   TARIF CONSERVATION
+   TARIF CONSERVATION (fallback local)
 ========================================================= */
 
 const getTarifConservation = (emplacement) => {
@@ -122,7 +120,6 @@ const DUREES_LEVEE = [
     { value: 240, label: "4 heures" },
 ];
 
-/* Construit un Date complet depuis "YYYY-MM-DD" + "HH:mm" */
 const construireDateHeure = (date, heure) => {
     if (!date || !heure) return null;
     const iso = `${String(date).substring(0, 10)}T${String(heure).substring(
@@ -133,7 +130,6 @@ const construireDateHeure = (date, heure) => {
     return Number.isNaN(d.getTime()) ? null : d;
 };
 
-/* Retourne { debut, fin } d'une sortie selon sa durée */
 const intervalleSortie = (sortie) => {
     const debut = construireDateHeure(sortie.date, sortie.heure);
     if (!debut) return null;
@@ -143,13 +139,11 @@ const intervalleSortie = (sortie) => {
     return { debut, fin };
 };
 
-/* Deux intervalles se chevauchent-ils ? */
 const seChevauchent = (a, b) => {
     if (!a || !b) return false;
     return a.debut < b.fin && b.debut < a.fin;
 };
 
-/* Formatage "HH:mm" d'un Date */
 const formatHeure = (date) => {
     if (!date) return "—";
     return `${String(date.getHours()).padStart(2, "0")}:${String(
@@ -161,10 +155,6 @@ const formatHeure = (date) => {
    OUTILS RETARD
 ========================================================= */
 
-/* Une sortie est "en retard" si :
-   - statut = EN COURS
-   - date + heure déjà passées (par rapport à `now`)
-*/
 const estEnRetard = (sortie, now = Date.now()) => {
     if (!sortie) return false;
 
@@ -177,7 +167,6 @@ const estEnRetard = (sortie, now = Date.now()) => {
     return debut.getTime() < now;
 };
 
-/* Retard formaté en jours / heures / minutes, basé sur `now` */
 const formatRetard = (sortie, now = Date.now()) => {
     if (!sortie) return "—";
 
@@ -199,6 +188,47 @@ const formatRetard = (sortie, now = Date.now()) => {
 const valideStatut = (sortie) => {
     const s = normaliserStatut(sortie?.statut);
     return s === "VALIDE" || s === "VALIDEE" || s === "TERMINE";
+};
+
+/* =========================================================
+   TRI DES SORTIES
+   ---------------------------------------------------------
+   1) Les EN COURS (non validées) d'abord, triées par date/heure
+      croissante (la plus proche / la plus ancienne en premier).
+   2) Les VALIDÉES / TERMINÉES ensuite, triées par date/heure
+      décroissante (les plus récentes en premier).
+
+   En cas d'égalité de date+heure, on trie par id décroissant
+   (stabilité visuelle après mise à jour).
+========================================================= */
+
+const cleDateHeure = (sortie) => {
+    const date = sortie?.date ? String(sortie.date).substring(0, 10) : "";
+    const heure = sortie?.heure ? String(sortie.heure).substring(0, 5) : "";
+    // "YYYY-MM-DDTHH:mm" → comparable lexicographiquement
+    return `${date}T${heure}`;
+};
+
+const comparerSorties = (a, b) => {
+    const aValide = valideStatut(a);
+    const bValide = valideStatut(b);
+
+    // 1) EN COURS avant VALIDÉES
+    if (aValide !== bValide) return aValide ? 1 : -1;
+
+    const ca = cleDateHeure(a);
+    const cb = cleDateHeure(b);
+
+    if (aValide && bValide) {
+        // Validées : plus récentes en premier
+        if (ca !== cb) return cb.localeCompare(ca);
+    } else {
+        // En cours : plus anciennes / plus proches en premier
+        if (ca !== cb) return ca.localeCompare(cb);
+    }
+
+    // Égalité de date+heure → id décroissant
+    return nombre(b.id) - nombre(a.id);
 };
 
 /* =========================================================
@@ -292,8 +322,6 @@ export default function Sortie() {
         };
     }, []);
 
-    /* Le menu est positionné par rapport à la fenêtre : il se ferme
-       dès que la page ou le tableau défile. */
     useEffect(() => {
         if (!openMenuId) return;
 
@@ -462,13 +490,12 @@ export default function Sortie() {
     };
 
     const chargerTarifs = async () => {
-    try {
-        setTarifs(asList(await api.tarifs.list(), "tarifs"));
-    } catch (error) {
-        console.error("Erreur chargement tarifs :", error);
-    }
-};
-
+        try {
+            setTarifs(asList(await api.tarifs.list(), "tarifs"));
+        } catch (error) {
+            console.error("Erreur chargement tarifs :", error);
+        }
+    };
 
     const chargerDonnees = async () => {
         setChargement(true);
@@ -477,8 +504,7 @@ export default function Sortie() {
             chargerDepots(),
             chargerChapelles(),
             chargerPrestations(),
-            chargerTarifs(), 
-    
+            chargerTarifs(),
         ]);
         setChargement(false);
     };
@@ -502,7 +528,6 @@ export default function Sortie() {
 
             if (!present) return false;
 
-            // Un corps scellé ne peut pas sortir
             if (depot.scelle) return false;
 
             if (Number(form.depot_id) === Number(depot.id)) return true;
@@ -573,33 +598,30 @@ export default function Sortie() {
     }, [depotSelectionne, form.date]);
 
     const tarifConservation = useMemo(() => {
-    if (!depotSelectionne) return 0;
+        if (!depotSelectionne) return 0;
 
-    // 1) On remonte à la chambre via le caisson
-    let nomChambre = depotSelectionne.caisson?.chambre_froide?.nom;
+        let nomChambre = depotSelectionne.caisson?.chambre_froide?.nom;
 
-    // 2) Sinon on extrait depuis "Chambre A · C-01"
-    if (!nomChambre && depotSelectionne.emplacement) {
-        nomChambre = String(depotSelectionne.emplacement)
-            .split("·")[0]
-            .trim();
-    }
+        if (!nomChambre && depotSelectionne.emplacement) {
+            nomChambre = String(depotSelectionne.emplacement)
+                .split("·")[0]
+                .trim();
+        }
 
-    if (!nomChambre) {
-        return getTarifConservation(depotSelectionne.emplacement);
-    }
+        if (!nomChambre) {
+            return getTarifConservation(depotSelectionne.emplacement);
+        }
 
-    const cible = nomChambre.toLowerCase();
+        const cible = nomChambre.toLowerCase();
 
-    const tarif = tarifs.find(
-        (t) => String(t.emplacement).trim().toLowerCase() === cible
-    );
+        const tarif = tarifs.find(
+            (t) => String(t.emplacement).trim().toLowerCase() === cible
+        );
 
-    return tarif
-        ? nombre(tarif.prix)
-        : getTarifConservation(depotSelectionne.emplacement);
-}, [depotSelectionne, tarifs]);
-
+        return tarif
+            ? nombre(tarif.prix)
+            : getTarifConservation(depotSelectionne.emplacement);
+    }, [depotSelectionne, tarifs]);
 
     const montantConservation = useMemo(
         () => nombreNuits * tarifConservation,
@@ -678,9 +700,9 @@ export default function Sortie() {
     ===================================================== */
 
     const sortiesEnRetard = useMemo(() => {
-    const now = Date.now();
-    return sorties.filter((s) => estEnRetard(s, now));
-}, [sorties, tick]);
+        const now = Date.now();
+        return sorties.filter((s) => estEnRetard(s, now));
+    }, [sorties, tick]);
 
     const idsEnRetard = useMemo(() => {
         return new Set(sortiesEnRetard.map((s) => s.id));
@@ -689,13 +711,17 @@ export default function Sortie() {
     const nombreEnRetard = sortiesEnRetard.length;
 
     /* =====================================================
-       FILTRE LISTE SORTIES
+       ✅ FILTRE + TRI DES SORTIES
+       - EN COURS en haut, triées par date/heure croissante
+       - VALIDÉES en bas, triées par date/heure décroissante
+       Le tri est stable : quand une sortie passe à VALIDÉ, elle
+       descend automatiquement à la bonne place.
     ===================================================== */
 
     const sortiesFiltrees = useMemo(() => {
         const terme = recherche.trim().toLowerCase();
 
-        return sorties.filter((sortie) => {
+        const filtrees = sorties.filter((sortie) => {
             const depot = sortie.depot;
 
             const texte = [
@@ -729,6 +755,9 @@ export default function Sortie() {
 
             return correspondRecherche && correspondStatut;
         });
+
+        // Tri stable via Array.prototype.sort (garanti stable en ES2019+)
+        return filtrees.sort(comparerSorties);
     }, [sorties, recherche, filtreStatut]);
 
     const paginationSorties = usePagination(sortiesFiltrees, {
@@ -849,7 +878,6 @@ export default function Sortie() {
 
     const handleDateChange = (event) => {
         const nouvelleDate = event.target.value;
-
         setForm((ancien) => ({ ...ancien, date: nouvelleDate }));
     };
 
@@ -913,7 +941,6 @@ export default function Sortie() {
             return;
         }
 
-        /* ✅ Vérification disponibilité chapelle (front) */
         if (form.chapelle_id && conflitChapelle) {
             showNotif(
                 "error",
@@ -1174,7 +1201,7 @@ export default function Sortie() {
                     showNotif(
                         "success",
                         "Sortie supprimée",
-                        "La sortie a été supprimée ."
+                        "La sortie a été supprimée."
                     );
 
                     await chargerDonnees();
@@ -1224,7 +1251,7 @@ export default function Sortie() {
                 )}
             </div>
 
-            {/* ✅ ALERTE : sorties en retard */}
+            {/* ALERTE : sorties en retard */}
             {nombreEnRetard > 0 && (
                 <div className="alert-banner alert-banner-danger">
                     <div className="alert-banner-icon">⚠</div>
@@ -1255,7 +1282,7 @@ export default function Sortie() {
                 </div>
             )}
 
-            {/* ✅ DÉTAIL DES SORTIES EN RETARD */}
+            {/* DÉTAIL DES SORTIES EN RETARD */}
             {nombreEnRetard > 0 && (
                 <div className="alert-detail">
                     <div className="alert-detail-title">
@@ -1382,275 +1409,296 @@ export default function Sortie() {
                     </div>
                 ) : (
                     <>
-                    <div className="table-wrapper">
-                        <table className="sortie-table">
-                            <colgroup>
-                                <col style={{ width: "95px" }} />
-                                <col style={{ width: "70px" }} />
-                                <col style={{ width: "100px" }} />
-                                <col style={{ width: "170px" }} />
-                                <col style={{ width: "150px" }} />
-                                <col style={{ width: "110px" }} />
-                                <col style={{ width: "110px" }} />
-                                <col style={{ width: "140px" }} />
-                                <col style={{ width: "100px" }} />
-                                <col style={{ width: "70px" }} />
-                            </colgroup>
+                        <div className="table-wrapper">
+                            <table className="sortie-table">
+                                <colgroup>
+                                    <col style={{ width: "95px" }} />
+                                    <col style={{ width: "70px" }} />
+                                    <col style={{ width: "100px" }} />
+                                    <col style={{ width: "170px" }} />
+                                    <col style={{ width: "150px" }} />
+                                    <col style={{ width: "110px" }} />
+                                    <col style={{ width: "110px" }} />
+                                    <col style={{ width: "140px" }} />
+                                    <col style={{ width: "100px" }} />
+                                    <col style={{ width: "70px" }} />
+                                </colgroup>
 
-                            <thead>
-                                <tr>
-                                    <th>Date</th>
-                                    <th>Heure</th>
-                                    <th>Code</th>
-                                    <th>Défunt</th>
-                                    <th>Récupérateur</th>
-                                    <th>Prix total</th>
-                                    <th>Payé</th>
-                                    <th>Réduction</th>
-                                    <th>Statut</th>
-                                    <th>Actions</th>
-                                </tr>
-                            </thead>
+                                <thead>
+                                    <tr>
+                                        <th>Date</th>
+                                        <th>Heure</th>
+                                        <th>Code</th>
+                                        <th>Défunt</th>
+                                        <th>Récupérateur</th>
+                                        <th>Prix total</th>
+                                        <th>Payé</th>
+                                        <th>Réduction</th>
+                                        <th>Statut</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
 
-                            <tbody>
-                                {paginationSorties.items.map((sortie) => {
-                                    const total = nombre(sortie.montant_total);
-                                    const paye = nombre(sortie.montant_paye);
-                                    const reste = Math.max(total - paye, 0);
+                                <tbody>
+                                    {paginationSorties.items.map((sortie) => {
+                                        const total = nombre(sortie.montant_total);
+                                        const paye = nombre(sortie.montant_paye);
+                                        const reste = Math.max(total - paye, 0);
 
-                                    const pourcentageReste =
-                                        total > 0
-                                            ? Math.min(
-                                                  100,
-                                                  Math.round(
-                                                      (reste / total) * 100
+                                        const pourcentageReste =
+                                            total > 0
+                                                ? Math.min(
+                                                      100,
+                                                      Math.round(
+                                                          (reste / total) * 100
+                                                      )
                                                   )
-                                              )
-                                            : 0;
+                                                : 0;
 
-                                    const statut = normaliserStatut(
-                                        sortie.statut
-                                    );
+                                        const statut = normaliserStatut(
+                                            sortie.statut
+                                        );
 
-                                    const valide =
-                                        statut === "VALIDE" ||
-                                        statut === "VALIDEE" ||
-                                        statut === "TERMINE";
+                                        const valide =
+                                            statut === "VALIDE" ||
+                                            statut === "VALIDEE" ||
+                                            statut === "TERMINE";
 
-                                    const enRetard = idsEnRetard.has(
-                                        sortie.id
-                                    );
+                                        const enRetard = idsEnRetard.has(
+                                            sortie.id
+                                        );
 
-                                    const scelle = sortie.depot?.scelle === true;
+                                        const scelle = sortie.depot?.scelle === true;
 
+                                        return (
+                                            <tr
+                                                key={sortie.id}
+                                                className={
+                                                    enRetard ? "row-late" : ""
+                                                }
+                                            >
+                                                <td>
+                                                    {sortie.date
+                                                        ? String(
+                                                              sortie.date
+                                                          ).substring(0, 10)
+                                                        : "-"}
 
-                                    return (
-                                        <tr
-                                            key={sortie.id}
-                                            className={
-                                                enRetard ? "row-late" : ""
-                                            }
-                                        >
-                                            <td>
-                                                {sortie.date
-                                                    ? String(
-                                                          sortie.date
-                                                      ).substring(0, 10)
-                                                    : "-"}
+                                                    {enRetard && (
+                                                        <span
+                                                            className="late-badge"
+                                                            title={`En retard de ${formatRetard(
+                                                                sortie
+                                                            )}`}
+                                                        >
+                                                            ⚠
+                                                        </span>
+                                                    )}
+                                                </td>
 
-                                                {enRetard && (
-                                                    <span
-                                                        className="late-badge"
-                                                        title={`En retard de ${formatRetard(
-                                                            sortie
-                                                        )}`}
-                                                    >
-                                                        ⚠
+                                                <td>
+                                                    {sortie.heure
+                                                        ? String(
+                                                              sortie.heure
+                                                          ).substring(0, 5)
+                                                        : "-"}
+                                                </td>
+
+                                                <td>
+                                                    <span className="code-badge">
+                                                        {codeDefunt(sortie.depot)}
+                                                        {scelle && (
+                                                            <span title="Corps scellé">
+                                                                {" "}
+                                                                🔒
+                                                            </span>
+                                                        )}
                                                     </span>
-                                                )}
-                                            </td>
+                                                </td>
 
-                                            <td>
-                                                {sortie.heure
-                                                    ? String(
-                                                          sortie.heure
-                                                      ).substring(0, 5)
-                                                    : "-"}
-                                            </td>
-
-                                            <td>
-                                                <span className="code-badge">
-    {codeDefunt(sortie.depot)}
-    {scelle && <span title="Corps scellé"> 🔒</span>}
-</span>
-                                            </td>
-
-                                            <td>
-                                                <strong>
-                                                    {nomDefunt(sortie.depot)}
-                                                </strong>
-                                            </td>
-
-                                            <td className="recup-cell">
-                                                <strong>
-                                                    {sortie.depot
-                                                        ?.contact_nom || "-"}
-                                                </strong>{" "}
-                                                <br />
-                                                <span>
-                                                    {sortie.depot
-                                                        ?.contact_telephone ||
-                                                        ""}
-                                                </span>{" "}
-                                                <br />
-                                                <span>
-                                                    CNI :{" "}
-                                                    {sortie.depot
-                                                        ?.contact_cni || "-"}
-                                                </span>
-                                            </td>
-
-                                            <td className="amount">
-                                                {formatMontant(total)} FCFA
-                                            </td>
-
-                                            <td className="amount paid">
-                                                {formatMontant(paye)} FCFA
-                                            </td>
-
-                                            <td className="amount remaining">
-                                                <div className="reste-info">
+                                                <td>
                                                     <strong>
-                                                        {formatMontant(reste)}{" "}
-                                                        FCFA
+                                                        {nomDefunt(sortie.depot)}
+                                                    </strong>
+                                                </td>
+
+                                                <td className="recup-cell">
+                                                    <strong>
+                                                        {sortie.depot
+                                                            ?.contact_nom || "-"}
                                                     </strong>{" "}
                                                     <br />
                                                     <span>
-                                                        {pourcentageReste}%
+                                                        {sortie.depot
+                                                            ?.contact_telephone ||
+                                                            ""}
+                                                    </span>{" "}
+                                                    <br />
+                                                    <span>
+                                                        CNI :{" "}
+                                                        {sortie.depot
+                                                            ?.contact_cni || "-"}
                                                     </span>
-                                                </div>
-                                            </td>
+                                                </td>
 
-                                            <td>
-                                                <span
-                                                    className={`status-badge ${
-                                                        valide
-                                                            ? "status-complete"
-                                                            : "status-progress"
-                                                    }`}
-                                                >
-                                                    {valide
-                                                        ? "VALIDÉ"
-                                                        : "EN COURS"}
-                                                </span>
-                                            </td>
+                                                <td className="amount">
+                                                    {formatMontant(total)} FCFA
+                                                </td>
 
-                                            <td className="actions-cell">
-                                                <div className="actions-menu-container">
-                                                    <button
-                                                        type="button"
-                                                        className="actions-menu-trigger"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
+                                                <td className="amount paid">
+                                                    {formatMontant(paye)} FCFA
+                                                </td>
 
-                                                            if (
-                                                                openMenuId ===
-                                                                sortie.id
-                                                            ) {
-                                                                setOpenMenuId(
-                                                                    null
-                                                                );
-                                                                setMenuPosition(
-                                                                    null
-                                                                );
-                                                                return;
-                                                            }
+                                                <td className="amount remaining">
+                                                    <div className="reste-info">
+                                                        <strong>
+                                                            {formatMontant(reste)}{" "}
+                                                            FCFA
+                                                        </strong>{" "}
+                                                        <br />
+                                                        <span>
+                                                            {pourcentageReste}%
+                                                        </span>
+                                                    </div>
+                                                </td>
 
-                                                            const rect =
-                                                                e.currentTarget.getBoundingClientRect();
-                                                            const hauteur = 210;
-                                                            const sousMenu =
-                                                                rect.bottom + 4;
-                                                            const top =
-                                                                sousMenu +
-                                                                    hauteur >
-                                                                window.innerHeight
-                                                                    ? Math.max(
-                                                                          8,
-                                                                          rect.top -
-                                                                              hauteur
-                                                                      )
-                                                                    : sousMenu;
-
-                                                            setMenuPosition({
-                                                                /* Le menu reste dans la fenêtre, même si
-                                                                   la ligne était partiellement visible. */
-                                                                top: Math.min(
-                                                                    top,
-                                                                    Math.max(
-                                                                        8,
-                                                                        window.innerHeight -
-                                                                            hauteur -
-                                                                            8
-                                                                    )
-                                                                ),
-                                                                right: Math.max(
-                                                                    8,
-                                                                    window.innerWidth -
-                                                                        rect.right
-                                                                ),
-                                                            });
-                                                            setOpenMenuId(
-                                                                sortie.id
-                                                            );
-                                                        }}
-                                                        title="Actions"
+                                                <td>
+                                                    <span
+                                                        className={`status-badge ${
+                                                            valide
+                                                                ? "status-complete"
+                                                                : "status-progress"
+                                                        }`}
                                                     >
-                                                        ⋮
-                                                    </button>
+                                                        {valide
+                                                            ? "VALIDÉ"
+                                                            : "EN COURS"}
+                                                    </span>
+                                                </td>
 
-                                                    {openMenuId ===
-                                                        sortie.id &&
-                                                        menuPosition &&
-                                                        createPortal(
-                                                        <div
-                                                            className="actions-menu-dropdown actions-menu-dropdown-flottant"
-                                                            style={{
-                                                                top: menuPosition.top,
-                                                                right: menuPosition.right,
+                                                <td className="actions-cell">
+                                                    <div className="actions-menu-container">
+                                                        <button
+                                                            type="button"
+                                                            className="actions-menu-trigger"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+
+                                                                if (
+                                                                    openMenuId ===
+                                                                    sortie.id
+                                                                ) {
+                                                                    setOpenMenuId(
+                                                                        null
+                                                                    );
+                                                                    setMenuPosition(
+                                                                        null
+                                                                    );
+                                                                    return;
+                                                                }
+
+                                                                const rect =
+                                                                    e.currentTarget.getBoundingClientRect();
+                                                                const hauteur = 210;
+                                                                const sousMenu =
+                                                                    rect.bottom + 4;
+                                                                const top =
+                                                                    sousMenu +
+                                                                        hauteur >
+                                                                    window.innerHeight
+                                                                        ? Math.max(
+                                                                              8,
+                                                                              rect.top -
+                                                                                  hauteur
+                                                                          )
+                                                                        : sousMenu;
+
+                                                                setMenuPosition({
+                                                                    top: Math.min(
+                                                                        top,
+                                                                        Math.max(
+                                                                            8,
+                                                                            window.innerHeight -
+                                                                                hauteur -
+                                                                                8
+                                                                        )
+                                                                    ),
+                                                                    right: Math.max(
+                                                                        8,
+                                                                        window.innerWidth -
+                                                                            rect.right
+                                                                    ),
+                                                                });
+                                                                setOpenMenuId(
+                                                                    sortie.id
+                                                                );
                                                             }}
-                                                            onClick={(e) =>
-                                                                e.stopPropagation()
-                                                            }
+                                                            title="Actions"
                                                         >
-                                                            {!scelle && hasPermission(
-                                                                "sorties.update"
-                                                            ) && (
-                                                                <button
-                                                                    type="button"
-                                                                    className="actions-menu-item edit"
-                                                                    onClick={() => {
-                                                                        modifierSortie(
-                                                                            sortie
-                                                                        );
-                                                                        setOpenMenuId(
-                                                                            null
-                                                                        );
-                                                                    }}
-                                                                >
-                                                                    ✎ Modifier
-                                                                </button>
-                                                            )}
+                                                            ⋮
+                                                        </button>
 
-                                                            {!scelle && !valide &&
-                                                                hasPermission(
-                                                                    "sorties.payer"
-                                                                ) && (
+                                                        {openMenuId ===
+                                                            sortie.id &&
+                                                            menuPosition &&
+                                                            createPortal(
+                                                                <div
+                                                                    className="actions-menu-dropdown actions-menu-dropdown-flottant"
+                                                                    style={{
+                                                                        top: menuPosition.top,
+                                                                        right: menuPosition.right,
+                                                                    }}
+                                                                    onClick={(e) =>
+                                                                        e.stopPropagation()
+                                                                    }
+                                                                >
+                                                                    {!scelle &&
+                                                                        hasPermission(
+                                                                            "sorties.update"
+                                                                        ) && (
+                                                                            <button
+                                                                                type="button"
+                                                                                className="actions-menu-item edit"
+                                                                                onClick={() => {
+                                                                                    modifierSortie(
+                                                                                        sortie
+                                                                                    );
+                                                                                    setOpenMenuId(
+                                                                                        null
+                                                                                    );
+                                                                                }}
+                                                                            >
+                                                                                ✎ Modifier
+                                                                            </button>
+                                                                        )}
+
+                                                                    {!scelle &&
+                                                                        !valide &&
+                                                                        hasPermission(
+                                                                            "sorties.payer"
+                                                                        ) && (
+                                                                            <button
+                                                                                type="button"
+                                                                                className="actions-menu-item payment"
+                                                                                onClick={() => {
+                                                                                    ouvrirPaiement(
+                                                                                        sortie
+                                                                                    );
+                                                                                    setOpenMenuId(
+                                                                                        null
+                                                                                    );
+                                                                                }}
+                                                                            >
+                                                                                💳
+                                                                                Paiement
+                                                                            </button>
+                                                                        )}
+
                                                                     <button
                                                                         type="button"
-                                                                        className="actions-menu-item payment"
+                                                                        className="actions-menu-item print"
                                                                         onClick={() => {
-                                                                            ouvrirPaiement(
+                                                                            ouvrirRecu(
                                                                                 sortie
                                                                             );
                                                                             setOpenMenuId(
@@ -1658,65 +1706,49 @@ export default function Sortie() {
                                                                             );
                                                                         }}
                                                                     >
-                                                                        💳
-                                                                        Paiement
+                                                                        🖨 Imprimer le
+                                                                        reçu
                                                                     </button>
-                                                                )}
 
-                                                            <button
-                                                                type="button"
-                                                                className="actions-menu-item print"
-                                                                onClick={() => {
-                                                                    ouvrirRecu(
-                                                                        sortie
-                                                                    );
-                                                                    setOpenMenuId(
-                                                                        null
-                                                                    );
-                                                                }}
-                                                            >
-                                                                🖨 Imprimer le
-                                                                reçu
-                                                            </button>
-
-                                                            {!scelle && hasPermission(
-                                                                "sorties.delete"
-                                                            ) && (
-                                                                <button
-                                                                    type="button"
-                                                                    className="actions-menu-item delete"
-                                                                    onClick={() => {
-                                                                        demanderSuppression(
-                                                                            sortie
-                                                                        );
-                                                                        setOpenMenuId(
-                                                                            null
-                                                                        );
-                                                                    }}
-                                                                >
-                                                                    🗑 Supprimer
-                                                                </button>
+                                                                    {!scelle &&
+                                                                        hasPermission(
+                                                                            "sorties.delete"
+                                                                        ) && (
+                                                                            <button
+                                                                                type="button"
+                                                                                className="actions-menu-item delete"
+                                                                                onClick={() => {
+                                                                                    demanderSuppression(
+                                                                                        sortie
+                                                                                    );
+                                                                                    setOpenMenuId(
+                                                                                        null
+                                                                                    );
+                                                                                }}
+                                                                            >
+                                                                                🗑 Supprimer
+                                                                            </button>
+                                                                        )}
+                                                                </div>,
+                                                                document.body
                                                             )}
-                                                        </div>,
-                                                        document.body
-                                                    )}
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
-                    </div>
-                    <Pagination
-                        page={paginationSorties.page}
-                        pages={paginationSorties.pages}
-                        total={paginationSorties.total}
-                        taille={paginationSorties.taille}
-                        onPage={paginationSorties.setPage}
-                        onTaille={paginationSorties.setTaille}
-                        element="sortie"
-                    />
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                        <Pagination
+                            page={paginationSorties.page}
+                            pages={paginationSorties.pages}
+                            total={paginationSorties.total}
+                            taille={paginationSorties.taille}
+                            onPage={paginationSorties.setPage}
+                            onTaille={paginationSorties.setTaille}
+                            element="sortie"
+                        />
                     </>
                 )}
             </div>
@@ -1750,7 +1782,6 @@ export default function Sortie() {
                         </div>
 
                         <form onSubmit={enregistrerSortie}>
-                            {/* RECHERCHE DÉFUNT */}
                             <div className="form-section">
                                 <div className="section-title">
                                     Rechercher le défunt
@@ -1875,7 +1906,6 @@ export default function Sortie() {
                                 )}
                             </div>
 
-                            {/* DATE / HEURE / RÉCUPÉRATEUR */}
                             <div className="form-section">
                                 <div className="form-grid">
                                     <div className="form-group">
@@ -1915,7 +1945,6 @@ export default function Sortie() {
                                 </div>
                             </div>
 
-                            {/* CONSERVATION */}
                             {depotSelectionne && (
                                 <div className="form-section">
                                     <div className="section-title">
@@ -1955,7 +1984,6 @@ export default function Sortie() {
                                 </div>
                             )}
 
-                            {/* PRESTATIONS */}
                             <div className="form-section">
                                 <div className="section-title">
                                     Prestations
@@ -2003,7 +2031,6 @@ export default function Sortie() {
                                 )}
                             </div>
 
-                            {/* CHAPELLE + DURÉE LEVÉE */}
                             <div className="form-section">
                                 <div className="section-title">Chapelle</div>
 
@@ -2029,7 +2056,6 @@ export default function Sortie() {
                                         </select>
                                     </div>
 
-                                    {/* ✅ Durée de la levée affichée seulement si chapelle choisie */}
                                     {form.chapelle_id && (
                                         <div className="form-group">
                                             <label>
@@ -2054,7 +2080,6 @@ export default function Sortie() {
                                     )}
                                 </div>
 
-                                {/* ✅ Message de conflit */}
                                 {form.chapelle_id && conflitChapelle && (
                                     <div className="alert alert-danger">
                                         ⚠ La chapelle n'est pas libre sur ce
@@ -2079,7 +2104,6 @@ export default function Sortie() {
                                     </div>
                                 )}
 
-                                {/* ✅ Rappel du créneau sélectionné */}
                                 {form.chapelle_id && intervalleDemande && (
                                     <div className="creneau-info">
                                         Créneau sélectionné :{" "}
@@ -2096,7 +2120,6 @@ export default function Sortie() {
                                 )}
                             </div>
 
-                            {/* APERÇU FINANCIER */}
                             <div className="form-section financial-section">
                                 <div className="section-title">
                                     Aperçu financier
@@ -2137,7 +2160,6 @@ export default function Sortie() {
                                 </div>
                             </div>
 
-                            {/* BOUTONS */}
                             <div className="form-actions">
                                 <button
                                     type="button"

@@ -32,10 +32,10 @@ return [
         'depots' => [
             'libelle' => 'Dépôts de corps',
             'permissions' => [
-                'view'   => 'Consulter les dépôts',
-                'create' => 'Enregistrer un dépôt',
-                'update' => 'Modifier un dépôt',
-                'delete' => 'Supprimer un dépôt',
+                'view'    => 'Consulter les dépôts',
+                'create'  => 'Enregistrer un dépôt',
+                'update'  => 'Modifier un dépôt',
+                'delete'  => 'Supprimer un dépôt',
                 'sceller' => 'Sceller / desceller un corps',
             ],
         ],
@@ -75,6 +75,32 @@ return [
                 'create' => 'Créer une déclaration',
                 'update' => 'Modifier une déclaration',
                 'delete' => 'Supprimer une déclaration',
+            ],
+        ],
+
+        /* -------------------------------------------------------------
+           Constat de décès (certificat médical initial)
+           ------------------------------------------------------------- */
+        'constatdeces' => [
+            'libelle' => 'Certificat de constat de décès',
+            'permissions' => [
+                'view'   => 'Consulter le certificat de constat de décès',
+                'create' => 'Créer un constat de décès',
+                'update' => 'Modifier un constat de décès',
+                'print'  => 'Imprimer un constat de décès',
+            ],
+        ],
+
+        /* -------------------------------------------------------------
+           Genre de mort (certificat complémentaire)
+           ------------------------------------------------------------- */
+        'genredemort' => [
+            'libelle' => 'Certificat de genre de mort',
+            'permissions' => [
+                'view'   => 'Consulter le certificat de genre de mort',
+                'create' => 'Créer un certificat de genre de mort',
+                'update' => 'Modifier un certificat de genre de mort',
+                'print'  => 'Imprimer un certificat de genre de mort',
             ],
         ],
 
@@ -132,16 +158,6 @@ return [
             ],
         ],
 
-        'constatdeces' => [
-    'libelle' => 'Certificat de constat de décès',
-    'permissions' => [
-        'view'   => 'Consulter le certificat de constat de décès',
-        'create' => 'Créer un constat de décès',
-        'update' => 'Modifier un constat de décès',
-        'print'  => 'Imprimer un constat de décès',
-    ],
-],
-        
     ],
 
     /*
@@ -150,9 +166,20 @@ return [
     | (En plus, toute action d'un module implique « module.view ».)
     */
     'dependances' => [
-        'dashboard.view' => ['depots.view', 'sorties.view', 'transferts.view'],
-        'sorties.view' => ['depots.view'],
-        'transferts.view' => ['depots.view'],
+        'dashboard.view'    => ['depots.view', 'sorties.view', 'transferts.view'],
+        'sorties.view'      => ['depots.view'],
+        'transferts.view'   => ['depots.view'],
+
+        /* Les certificats portent sur un défunt : il faut pouvoir lire les dépôts */
+        'constatdeces.view' => ['depots.view'],
+        'constatdeces.create' => ['depots.view', 'constatdeces.view'],
+        'constatdeces.update' => ['depots.view', 'constatdeces.view'],
+        'constatdeces.print'  => ['depots.view', 'constatdeces.view'],
+
+        'genredemort.view'   => ['depots.view'],
+        'genredemort.create' => ['depots.view', 'genredemort.view'],
+        'genredemort.update' => ['depots.view', 'genredemort.view'],
+        'genredemort.print'  => ['depots.view', 'genredemort.view'],
     ],
 
     /*
@@ -163,12 +190,12 @@ return [
     */
     'roles' => [
         'ADMIN' => [
-            'libelle' => 'Administrateur',
+            'libelle'     => 'Administrateur',
             'description' => 'Accès complet à l\'application.',
             'permissions' => ['*'],
         ],
         'USER1' => [
-            'libelle' => 'Thanatopracteur',
+            'libelle'     => 'Thanatopracteur',
             'description' => 'Gestion des dépôts et consultation des levées.',
             'permissions' => [
                 'depots.view', 'depots.create', 'depots.update',
@@ -176,7 +203,7 @@ return [
             ],
         ],
         'USER2' => [
-            'libelle' => 'Médecin légiste',
+            'libelle'     => 'Médecin légiste',
             'description' => 'Déclarations de décès, dépôts et levées.',
             'permissions' => [
                 'depots.view', 'depots.create', 'depots.update',

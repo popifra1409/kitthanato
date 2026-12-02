@@ -6,81 +6,129 @@ use App\Models\TarifConservation;
 use Illuminate\Http\Request;
 use App\Models\Sortie;
 use Illuminate\Support\Facades\DB;
-
+use Illuminate\Validation\Rule;
 
 class TarifConservationController extends Controller
 {
+    /**
+     * GET /api/tarifs-conservation
+     */
     public function index()
     {
-        return response()->json(TarifConservation::orderBy('id')->get());
+        return response()->json(
+            TarifConservation::orderBy('id')->get()
+        );
     }
 
-   public function update(Request $request, $id)
-{
-    $tarif = TarifConservation::findOrFail($id);
+    /**
+     * POST /api/tarifs-conservation
+     * Ajout d'un tarif de conservation (emplacement + prix/jour).
+     */
+    public function store(Request $request)
+    {
+        $data = $request->validate([
+            'emplacement' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('tarifs_conservation', 'emplacement'),
+            ],
+            'prix' => ['required', 'numeric', 'min:0', 'max:99999999'],
+        ]);
 
-    $data = $request->validate([
-        'prix' => ['required', 'numeric', 'min:0', 'max:99999999'],
-    ]);
+        $tarif = TarifConservation::create([
+            'emplacement' => trim($data['emplacement']),
+            'prix'        => $data['prix'],
+        ]);
 
-    $recalculees = DB::transaction(function () use ($tarif, $data) {
-        $tarif->update(['prix' => $data['prix']]);
-        $prix = (float) $data['prix'];
+        return response()->json($tarif, 201);
+    }
+
+    /**
+     * PUT /api/tarifs-conservation/{id}
+     * Modification du prix uniquement (l'emplacement n'est pas modifiable).
+     */
+    public function update(Request $request, $id)
+    {
+        $tarif = TarifConservation::findOrFail($id);
+
+        $data = $request->validate([
+            'prix' => ['required', 'numeric', 'min:0', 'max:99999999'],
+        ]);
+
+        $recalculees = DB::transaction(function () use ($tarif, $data) {
+            $tarif->update(['prix' => $data['prix']]);
+            $prix = (float) $data['prix'];
+
+            $nomChambre = mb_strtolower(trim($tarif->emplacement));
+
+            $sorties = Sortie::query()
+                ->where('montant_paye', '<=', 0)
+                ->whereHas('depot', function ($q) use ($nomChambre) {
+                    $q->where(function ($sub) use ($nomChambre) {
+                        $sub->whereHas('caisson.chambreFroide', function ($cq) use ($nomChambre) {
+                            $cq->whereRaw('LOWER(TRIM(nom)) = ?', [$nomChambre]);
+                        })
+                        ->orWhere(function ($fb) use ($nomChambre) {
+                            $fb->whereNull('caisson_id')
+                               ->whereRaw(
+                                   "LOWER(TRIM(SPLIT_PART(emplacement, '·', 1))) = ?",
+                                   [$nomChambre]
+                               );
+                        });
+                    });
+                })
+                ->get();
+
+            foreach ($sorties as $sortie) {
+                $montantNuits = (int) $sortie->jours * $prix;
+                $montantTotal = (float) $sortie->montant_prestations
+                              + $montantNuits
+                              + (float) $sortie->montant_chapelle;
+
+                $sortie->update([
+                    'montant_nuits' => $montantNuits,
+                    'montant_total' => $montantTotal,
+                    'reste_a_payer' => $montantTotal,
+                ]);
+            }
+
+            return $sorties->count();
+        });
+
+        return response()->json([
+            'tarif'               => $tarif->fresh(),
+            'sorties_recalculees' => $recalculees,
+        ]);
+    }
+
+    /**
+     * DELETE /api/tarifs-conservation/{id}
+     * Suppression protégée : refusée si des sorties non payées sont rattachées.
+     */
+    public function destroy($id)
+    {
+        $tarif = TarifConservation::findOrFail($id);
 
         $nomChambre = mb_strtolower(trim($tarif->emplacement));
 
-        /*
-         * On cible les sorties non payées dont le dépôt appartient
-         * à la CHAMBRE FROIDE dont le nom correspond au tarif.
-         *
-         * Deux cas :
-         *   a) depot.caisson_id défini → on matche via caisson.chambreFroide.nom
-         *   b) depot.caisson_id null (ancien dépôt) → on matche sur le préfixe
-         *      avant " · " de depot.emplacement
-         */
-        $sorties = Sortie::query()
+        $enCours = Sortie::query()
             ->where('montant_paye', '<=', 0)
             ->whereHas('depot', function ($q) use ($nomChambre) {
-                $q->where(function ($sub) use ($nomChambre) {
-                    // Cas (a) : via le caisson
-                    $sub->whereHas('caisson.chambreFroide', function ($cq) use ($nomChambre) {
-                        $cq->whereRaw(
-                            'LOWER(TRIM(nom)) = ?',
-                            [$nomChambre]
-                        );
-                    })
-                    // Cas (b) : via le libellé "Chambre A · C-01"
-                    ->orWhere(function ($fb) use ($nomChambre) {
-                        $fb->whereNull('caisson_id')
-                           ->whereRaw(
-                               "LOWER(TRIM(SPLIT_PART(emplacement, '·', 1))) = ?",
-                               [$nomChambre]
-                           );
-                    });
+                $q->whereHas('caisson.chambreFroide', function ($cq) use ($nomChambre) {
+                    $cq->whereRaw('LOWER(TRIM(nom)) = ?', [$nomChambre]);
                 });
             })
-            ->get();
+            ->exists();
 
-        foreach ($sorties as $sortie) {
-            $montantNuits = (int) $sortie->jours * $prix;
-            $montantTotal = (float) $sortie->montant_prestations
-                          + $montantNuits
-                          + (float) $sortie->montant_chapelle;
-
-            $sortie->update([
-                'montant_nuits' => $montantNuits,
-                'montant_total' => $montantTotal,
-                'reste_a_payer' => $montantTotal,
-            ]);
+        if ($enCours) {
+            return response()->json([
+                'message' => "Impossible de supprimer : des sorties non payées utilisent ce tarif.",
+            ], 422);
         }
 
-        return $sorties->count();
-    });
+        $tarif->delete();
 
-    return response()->json([
-        'tarif'               => $tarif->fresh(),
-        'sorties_recalculees' => $recalculees,
-    ]);
-}
-
+        return response()->json(['message' => 'Tarif supprimé.']);
+    }
 }

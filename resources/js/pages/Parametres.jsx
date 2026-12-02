@@ -17,12 +17,10 @@ function Parametres() {
 
     const [searchParams] = useSearchParams();
 
-    /* Onglet initial = ?section= de l'URL ou "utilisateurs" */
     const sectionUrl = searchParams.get("section") || "utilisateurs";
 
     const [onglet, setOnglet] = useState(sectionUrl);
 
-    /* Synchroniser l'onglet avec l'URL */
     useEffect(() => {
         setOnglet(sectionUrl);
     }, [sectionUrl]);
@@ -85,9 +83,9 @@ function Parametres() {
 
     const [rechercheHistorique, setRechercheHistorique] = useState("");
 
-const [tarifs, setTarifs] = useState([]);
-const [tarifsEdition, setTarifsEdition] = useState({}); // { idTarif: "valeur saisie" }
-
+    const [tarifs, setTarifs] = useState([]);
+    const [tarifsEdition, setTarifsEdition] = useState({}); // { idTarif: "valeur saisie" }
+    const [tarifForm, setTarifForm] = useState({ emplacement: "", prix: "" });
 
     /* =====================================================
        HELPERS
@@ -130,14 +128,14 @@ const [tarifsEdition, setTarifsEdition] = useState({}); // { idTarif: "valeur sa
         }
     };
 
-    /* =====================================================
-       UTILISATEURS
-    ===================================================== */
-
     const messageErreur = (error, defaut) =>
         error?.errors
             ? Object.values(error.errors).flat().join(" ")
             : error?.message || defaut;
+
+    /* =====================================================
+       UTILISATEURS
+    ===================================================== */
 
     const chargerUtilisateurs = async () => {
         try {
@@ -409,46 +407,112 @@ const [tarifsEdition, setTarifsEdition] = useState({}); // { idTarif: "valeur sa
     };
 
     /* =====================================================
-   TARIFS DE CONSERVATION (chambres froides)
-===================================================== */
+       TARIFS DE CONSERVATION (chambres froides)
+    ===================================================== */
 
-const chargerTarifs = async () => {
-    try {
-        setTarifs(asList(await api.tarifs.list()));
-        setTarifsEdition({});
-    } catch (error) {
-        showNotif("error", "Erreur", messageErreur(error, "Impossible de charger les tarifs."));
-    }
-};
+    const chargerTarifs = async () => {
+        try {
+            setTarifs(asList(await api.tarifs.list()));
+            setTarifsEdition({});
+        } catch (error) {
+            showNotif("error", "Erreur", messageErreur(error, "Impossible de charger les tarifs."));
+        }
+    };
 
-const enregistrerTarif = async (tarif) => {
-    const saisie = tarifsEdition[tarif.id];
-    const prix = Number(saisie);
+    const ajouterTarif = async (e) => {
+        e.preventDefault();
 
-    if (saisie === undefined || saisie === "" || !Number.isFinite(prix) || prix < 0) {
-        showNotif("error", "Prix invalide", "Veuillez saisir un prix valide.");
-        return;
-    }
+        const emplacement = String(tarifForm.emplacement || "").trim();
+        const prix = Number(tarifForm.prix);
 
-    try {
-    const res = await api.tarifs.update(tarif.id, prix);
-    const n = res?.sorties_recalculees ?? 0;
+        if (!emplacement) {
+            showNotif("error", "Champ manquant", "Veuillez saisir un emplacement.");
+            return;
+        }
+        if (!Number.isFinite(prix) || prix < 0) {
+            showNotif("error", "Prix invalide", "Veuillez saisir un prix valide.");
+            return;
+        }
 
-    showNotif(
-        "success",
-        "Tarif modifié",
-        `${tarif.emplacement} : ${prix.toLocaleString("fr-FR")} FCFA / jour.` +
-            (n > 0
-                ? ` ${n} sortie${n > 1 ? "s" : ""} non payée${n > 1 ? "s" : ""} recalculée${n > 1 ? "s" : ""}.`
-                : "")
-    );
-    await chargerTarifs();
-} catch (error) {
-    showNotif("error", "Échec", messageErreur(error, "Impossible de modifier le tarif."));
-}
+        if (enregistrement) return;
+        setEnregistrement(true);
 
-};
+        try {
+            await api.tarifs.create({ emplacement, prix });
 
+            showNotif(
+                "success",
+                "Tarif ajouté",
+                `"${emplacement}" : ${prix.toLocaleString("fr-FR")} FCFA / jour.`
+            );
+
+            setTarifForm({ emplacement: "", prix: "" });
+            await chargerTarifs();
+        } catch (error) {
+            showNotif(
+                "error",
+                "Échec",
+                messageErreur(error, "Impossible d'ajouter le tarif.")
+            );
+        } finally {
+            setEnregistrement(false);
+        }
+    };
+
+    const enregistrerTarif = async (tarif) => {
+        const saisie = tarifsEdition[tarif.id];
+        const prix = Number(saisie);
+
+        if (saisie === undefined || saisie === "" || !Number.isFinite(prix) || prix < 0) {
+            showNotif("error", "Prix invalide", "Veuillez saisir un prix valide.");
+            return;
+        }
+
+        try {
+            const res = await api.tarifs.update(tarif.id, prix);
+            const n = res?.sorties_recalculees ?? 0;
+
+            showNotif(
+                "success",
+                "Tarif modifié",
+                `${tarif.emplacement} : ${prix.toLocaleString("fr-FR")} FCFA / jour.` +
+                    (n > 0
+                        ? ` ${n} sortie${n > 1 ? "s" : ""} non payée${n > 1 ? "s" : ""} recalculée${n > 1 ? "s" : ""}.`
+                        : "")
+            );
+            await chargerTarifs();
+        } catch (error) {
+            showNotif("error", "Échec", messageErreur(error, "Impossible de modifier le tarif."));
+        }
+    };
+
+    const demanderSuppressionTarif = (tarif) => {
+        openConfirm({
+            title: "Supprimer ce tarif ?",
+            message: `Voulez-vous vraiment supprimer le tarif "${tarif.emplacement}" ?\n\nCette action est définitive.`,
+            confirmLabel: "Supprimer",
+            type: "danger",
+            onConfirm: async () => {
+                try {
+                    await api.tarifs.remove(tarif.id);
+
+                    showNotif(
+                        "success",
+                        "Tarif supprimé",
+                        `Le tarif "${tarif.emplacement}" a été supprimé.`
+                    );
+                    await chargerTarifs();
+                } catch (error) {
+                    showNotif(
+                        "error",
+                        "Échec",
+                        messageErreur(error, "Impossible de supprimer le tarif.")
+                    );
+                    throw error;
+                }
+            },
+        });
+    };
 
     /* =====================================================
        SERVICES
@@ -529,7 +593,7 @@ const enregistrerTarif = async (tarif) => {
     };
 
     /* =====================================================
-       CHARGEMENT INITIAL (selon les permissions)
+       CHARGEMENT INITIAL
     ===================================================== */
 
     useEffect(() => {
@@ -553,7 +617,7 @@ const enregistrerTarif = async (tarif) => {
     }, [rechercheHistorique, filtreModule]);
 
     /* =====================================================
-       AFFICHAGE
+       PAGINATIONS
     ===================================================== */
 
     const paginationUtilisateurs = usePagination(utilisateurs, {
@@ -576,6 +640,10 @@ const enregistrerTarif = async (tarif) => {
         tailleInitiale: 10,
         resetKey: `${rechercheHistorique}::${filtreModule}`,
     });
+
+    /* =====================================================
+       AFFICHAGE
+    ===================================================== */
 
     return (
         <div className="parametres-page">
@@ -1076,74 +1144,129 @@ const enregistrerTarif = async (tarif) => {
                 </section>
             )}
 
-            {/* TARIFS DE CONSERVATION */}
-{onglet === "tarifs" && (
-    <section className="param-section">
-        <div className="section-title">
-            <h2>Tarifs de conservation (par jour)</h2>
-        </div>
+            {/* =====================================================
+                TARIFS DE CONSERVATION
+            ===================================================== */}
+            {onglet === "tarifs" && (
+                <section className="param-section">
+                    <div className="section-title">
+                        <h2>Tarifs de conservation (par jour)</h2>
+                    </div>
 
-        <div className="settings-table-wrapper">
-            <table className="settings-table">
-                <thead>
-                    <tr>
-                        <th>Chambre froide</th>
-                        <th>Prix par jour (FCFA)</th>
-                        <th>Dernière modification</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {tarifs.map((tarif) => (
-                        <tr key={tarif.id}>
-                            <td>{tarif.emplacement}</td>
-                            <td>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    step="1"
-                                    value={
-                                        tarifsEdition[tarif.id] ??
-                                        Math.round(Number(tarif.prix))
-                                    }
-                                    onChange={(e) =>
-                                        setTarifsEdition({
-                                            ...tarifsEdition,
-                                            [tarif.id]: e.target.value,
-                                        })
-                                    }
-                                    style={{ width: 140 }}
-                                />
-                            </td>
-                            <td>
-                                {tarif.updated_at
-                                    ? new Date(tarif.updated_at).toLocaleString("fr-FR")
-                                    : "—"}
-                            </td>
-                            <td>
-                                <button
-                                    className="action-edit"
-                                    onClick={() => enregistrerTarif(tarif)}
-                                    disabled={tarifsEdition[tarif.id] === undefined}
-                                >
-                                    Enregistrer
-                                </button>
-                            </td>
-                        </tr>
-                    ))}
-                    {tarifs.length === 0 && (
-                        <tr>
-                            <td colSpan="4" style={{ textAlign: "center", padding: "20px" }}>
-                                Aucun tarif enregistré.
-                            </td>
-                        </tr>
-                    )}
-                </tbody>
-            </table>
-        </div>
-    </section>
-)}
+                    {/* Formulaire d'ajout */}
+                    <form
+                        className="settings-form two-columns"
+                        onSubmit={ajouterTarif}
+                    >
+                        <div className="form-field">
+                            <label>Emplacement</label>
+                            <input
+                                value={tarifForm.emplacement}
+                                onChange={(e) =>
+                                    setTarifForm({
+                                        ...tarifForm,
+                                        emplacement: e.target.value,
+                                    })
+                                }
+                                placeholder="Ex : Chambre A, Caisson B..."
+                                required
+                            />
+                        </div>
 
+                        <div className="form-field">
+                            <label>Prix par jour (FCFA)</label>
+                            <input
+                                type="number"
+                                min="0"
+                                step="1"
+                                value={tarifForm.prix}
+                                onChange={(e) =>
+                                    setTarifForm({
+                                        ...tarifForm,
+                                        prix: e.target.value,
+                                    })
+                                }
+                                required
+                            />
+                        </div>
+
+                        <button
+                            className="primary-button"
+                            type="submit"
+                            disabled={enregistrement}
+                        >
+                            {enregistrement ? "Enregistrement..." : "Ajouter le tarif"}
+                        </button>
+                    </form>
+
+                    {/* Tableau */}
+                    <div className="settings-table-wrapper">
+                        <table className="settings-table">
+                            <thead>
+                                <tr>
+                                    <th>Emplacement</th>
+                                    <th>Prix par jour (FCFA)</th>
+                                    <th>Dernière modification</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {tarifs.map((tarif) => (
+                                    <tr key={tarif.id}>
+                                        <td>{tarif.emplacement}</td>
+                                        <td>
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                step="1"
+                                                value={
+                                                    tarifsEdition[tarif.id] ??
+                                                    Math.round(Number(tarif.prix))
+                                                }
+                                                onChange={(e) =>
+                                                    setTarifsEdition({
+                                                        ...tarifsEdition,
+                                                        [tarif.id]: e.target.value,
+                                                    })
+                                                }
+                                                style={{ width: 140 }}
+                                            />
+                                        </td>
+                                        <td>
+                                            {tarif.updated_at
+                                                ? new Date(tarif.updated_at).toLocaleString("fr-FR")
+                                                : "—"}
+                                        </td>
+                                        <td>
+                                            <button
+                                                className="action-edit"
+                                                onClick={() => enregistrerTarif(tarif)}
+                                                disabled={tarifsEdition[tarif.id] === undefined}
+                                            >
+                                                Enregistrer
+                                            </button>
+                                            <button
+                                                className="action-delete"
+                                                onClick={() => demanderSuppressionTarif(tarif)}
+                                                title="Supprimer ce tarif"
+                                            >
+                                                Supprimer
+                                            </button>
+                                        </td>
+                                    </tr>
+                                ))}
+                                {tarifs.length === 0 && (
+                                    <tr>
+                                        <td colSpan="4" style={{ textAlign: "center", padding: "20px" }}>
+                                            Aucun tarif enregistré.
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            )}
 
             {/* =====================================================
                 SERVICES
@@ -1257,6 +1380,7 @@ const enregistrerTarif = async (tarif) => {
                                 "AUTHENTIFICATION", "UTILISATEURS", "ROLES", "DEPOTS",
                                 "SORTIES", "TRANSFERTS", "LEVEES", "DECLARATIONS",
                                 "PRESTATIONS", "CHAPELLES", "SERVICES", "PROFESSIONS",
+                                "TARIFS",
                             ].map((m) => (
                                 <option key={m} value={m}>{m}</option>
                             ))}

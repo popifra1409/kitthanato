@@ -76,7 +76,6 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::get('/depots-disponibles', [DepotController::class, 'corpsDisponibles']);
         Route::get('/caissons-disponibles', [DepotController::class, 'caissonsDisponibles']);
         Route::get('/depots/{id}', [DepotController::class, 'show']);
-
     });
     Route::post('/depots', [DepotController::class, 'store'])->middleware('permission:depots.create');
     Route::put('/depots/{id}', [DepotController::class, 'update'])->middleware('permission:depots.update');
@@ -84,7 +83,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::delete('/depots/{id}', [DepotController::class, 'destroy'])->middleware('permission:depots.delete');
 
     Route::put('/depots/{id}/sceller', [DepotController::class, 'sceller'])->middleware('permission:depots.sceller');
-Route::put('/depots/{id}/desceller', [DepotController::class, 'desceller'])->middleware('permission:depots.sceller');
+    Route::put('/depots/{id}/desceller', [DepotController::class, 'desceller'])->middleware('permission:depots.sceller');
 
     /* ---------- EMPLACEMENTS (chambres froides & caissons) ---------- */
     Route::get('/chambres-froides', [ChambreFroideController::class, 'index'])
@@ -102,14 +101,15 @@ Route::put('/depots/{id}/desceller', [DepotController::class, 'desceller'])->mid
         Route::put('/caissons/{caisson}/actif', [ChambreFroideController::class, 'toggleCaissonActif']);
     });
 
-    
-// Lecture : accessible à tous les utilisateurs connectés (le formulaire de sortie en a besoin)
-Route::get('/tarifs-conservation', [TarifConservationController::class, 'index']);
-
-// Modification : mettez ici le même middleware que vos routes prestations/chapelles
-// (permission referentiels.manage)
-Route::put('/tarifs-conservation/{id}', [TarifConservationController::class, 'update']);
-
+    /* ---------- TARIFS DE CONSERVATION ---------- */
+    Route::get('/tarifs-conservation', [TarifConservationController::class, 'index'])
+        ->middleware('permission:referentiels.manage');
+    Route::post('/tarifs-conservation', [TarifConservationController::class, 'store'])
+        ->middleware('permission:referentiels.manage');
+    Route::put('/tarifs-conservation/{id}', [TarifConservationController::class, 'update'])
+        ->middleware('permission:referentiels.manage');
+    Route::delete('/tarifs-conservation/{id}', [TarifConservationController::class, 'destroy'])
+        ->middleware('permission:referentiels.manage');
 
     /* ---------- SORTIES ---------- */
     Route::middleware('permission:sorties.view')->group(function () {
@@ -127,8 +127,13 @@ Route::put('/tarifs-conservation/{id}', [TarifConservationController::class, 'up
     Route::put('/transferts/{transfert}', [TransfertController::class, 'update'])->middleware('permission:transferts.update');
     Route::delete('/transferts/{transfert}', [TransfertController::class, 'destroy'])->middleware('permission:transferts.delete');
 
-    /* ---------- LEVÉES ---------- */
+    /* ---------- LEVÉES ----------
+       Important : les routes statiques (echanger) passent AVANT les routes
+       paramétrées pour éviter tout conflit de binding.
+    --------------------------------------------------- */
     Route::get('/levees', [LeveeController::class, 'index'])->middleware('permission:levees.view');
+    Route::post('/levees/echanger', [LeveeController::class, 'echanger'])->middleware('permission:levees.view');
+    Route::post('/levees/{levee}/deplacer', [LeveeController::class, 'deplacer'])->middleware('permission:levees.view');
 
     /* ---------- DÉCLARATIONS ---------- */
     Route::middleware('permission:declarations.view')->group(function () {
@@ -181,41 +186,39 @@ Route::put('/tarifs-conservation/{id}', [TarifConservationController::class, 'up
     Route::get('/historique', [HistoriqueController::class, 'index'])->middleware('permission:historique.view');
     Route::get('/historique/filtres', [HistoriqueController::class, 'filtres'])->middleware('permission:historique.view');
 
-    /* ---------- CORBEILLE (consultation uniquement, non vidable) ---------- */
+    /* ---------- CORBEILLE ---------- */
     Route::get('/corbeille', [CorbeilleController::class, 'index'])->middleware('permission:corbeille.view');
     Route::get('/corbeille/{id}', [CorbeilleController::class, 'show'])->middleware('permission:corbeille.view');
 
-// Certificat de genre de mort
-Route::get('/certificats-genre-mort/noms', [CertificatGenreMortController::class, 'noms']);
+    /* ---------- CERTIFICAT DE GENRE DE MORT ---------- */
+    Route::get('/certificats-genre-mort/noms', [CertificatGenreMortController::class, 'noms'])
+        ->middleware('permission:genredemort.view');
 
-Route::post('/certificats-genre-mort/noms', [CertificatGenreMortController::class, 'ajouterNom']);
+    Route::post('/certificats-genre-mort/noms', [CertificatGenreMortController::class, 'ajouterNom'])
+        ->middleware('permission:genredemort.create');
 
-Route::get('/certificats-genre-mort/depot/{depotId}', [CertificatGenreMortController::class,'show']);
+    Route::get('/certificats-genre-mort/depot/{depotId}', [CertificatGenreMortController::class, 'show'])
+        ->middleware('permission:genredemort.view');
 
-Route::post('/certificats-genre-mort', [CertificatGenreMortController::class, 'store']);
+    Route::post('/certificats-genre-mort', [CertificatGenreMortController::class, 'store'])
+        ->middleware('permission:genredemort.create');
 
-Route::put('/certificats-genre-mort/{id}', [CertificatGenreMortController::class,'update']);
+    Route::put('/certificats-genre-mort/{id}', [CertificatGenreMortController::class, 'update'])
+        ->middleware('permission:genredemort.update');
 
-/* ---------- CONSTAT DE DÉCÈS ---------- */
+    /* ---------- CONSTAT DE DÉCÈS ---------- */
+    Route::get('/constat-deces/noms', [ConstatDecesController::class, 'noms'])
+        ->middleware('permission:constatdeces.view');
 
-Route::get('/constat-deces/noms', [
-    ConstatDecesController::class, 'noms'
-])->middleware('permission:constatdeces.view');
+    Route::post('/constat-deces/noms', [ConstatDecesController::class, 'ajouterNom'])
+        ->middleware('permission:constatdeces.create');
 
-Route::post('/constat-deces/noms', [
-    ConstatDecesController::class, 'ajouterNom'
-])->middleware('permission:constatdeces.create');
+    Route::get('/constat-deces/depot/{depotId}', [ConstatDecesController::class, 'getByDepot'])
+        ->middleware('permission:constatdeces.view');
 
-Route::get('/constat-deces/depot/{depotId}', [
-    ConstatDecesController::class, 'getByDepot'
-])->middleware('permission:constatdeces.view');
+    Route::post('/constat-deces', [ConstatDecesController::class, 'store'])
+        ->middleware('permission:constatdeces.create');
 
-Route::post('/constat-deces', [
-    ConstatDecesController::class, 'store'
-])->middleware('permission:constatdeces.create');
-
-Route::put('/constat-deces/{id}', [
-    ConstatDecesController::class, 'update'
-])->middleware('permission:constatdeces.update');
-
+    Route::put('/constat-deces/{id}', [ConstatDecesController::class, 'update'])
+        ->middleware('permission:constatdeces.update');
 });

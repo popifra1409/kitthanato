@@ -240,7 +240,7 @@ function Navbar() {
             icon: "📄",
         });
     }
-    if (can("certificatgenremort.view")) {
+    if (can("genredemort.view")) {
         documents.push({
             to: "/certificatgenremort",
             label: "Certificat de genre de mort",
@@ -538,7 +538,7 @@ function Navbar() {
                             <strong>{user?.name || "Utilisateur"}</strong>
 
                             {user?.role_libelle && (
-                                <small>{user.role_libelle}</small>
+                                <small className="libelle">{user.role_libelle}</small>
                             )}
                         </div>
 

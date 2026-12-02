@@ -14,7 +14,7 @@ class TarifConservation extends Model
 
     protected $table = 'tarifs_conservation';
 
-    protected $fillable = ['prix'];   // le nom de l'emplacement n'est pas modifiable
+    protected $fillable = ['emplacement', 'prix'];
 
     protected $casts = ['prix' => 'decimal:2'];
 

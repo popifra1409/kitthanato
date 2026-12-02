@@ -927,7 +927,6 @@ function Transfert() {
                                             ? String(transfert.heure).substring(0, 5)
                                             : "-"}
                                     </strong>
-                                    <small>HEURE</small>
                                 </div>
 
                                 <div>

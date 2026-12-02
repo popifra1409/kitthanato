@@ -117,7 +117,8 @@ const sectionRepartition = (libelle, lignes, cleLabel, totalRef) => {
     };
 };
 
-/* Section "Détail des sorties" : une ligne par sortie */
+/* Section "Détail des sorties" : une ligne par sortie.
+   ⚠️ Utilisée UNIQUEMENT pour les rapports "finance" et "fallback". */
 const sectionDetailSorties = (sortiesDetail, options = {}) => {
     const list = sortiesDetail || [];
     const avecFinances = options.avecFinances !== false;
@@ -414,9 +415,6 @@ export function construireRapport(cle, stats) {
                         "provenance",
                         totalDepots
                     ),
-                    sectionDetailSorties(sortiesDetail, {
-                        avecFinances: false,
-                    }),
                 ],
                 notes: [noteBase],
             };
@@ -442,9 +440,6 @@ export function construireRapport(cle, stats) {
                         "service_origine",
                         totalDepots
                     ),
-                    sectionDetailSorties(sortiesDetail, {
-                        avecFinances: false,
-                    }),
                 ],
                 notes: [
                     "Seuls les dépôts de provenance interne ont un service d'origine.",
@@ -471,9 +466,6 @@ export function construireRapport(cle, stats) {
                         "motif",
                         totalDepots
                     ),
-                    sectionDetailSorties(sortiesDetail, {
-                        avecFinances: false,
-                    }),
                 ],
                 notes: [noteBase],
             };
@@ -497,9 +489,6 @@ export function construireRapport(cle, stats) {
                         "sexe",
                         totalDepots
                     ),
-                    sectionDetailSorties(sortiesDetail, {
-                        avecFinances: false,
-                    }),
                 ],
                 notes: [noteBase],
             };
@@ -547,9 +536,6 @@ export function construireRapport(cle, stats) {
                         "emplacement",
                         totalDepots
                     ),
-                    sectionDetailSorties(sortiesDetail, {
-                        avecFinances: false,
-                    }),
                 ],
                 notes: [
                     "Classement des emplacements les plus utilisés.",
