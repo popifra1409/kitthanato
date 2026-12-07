@@ -62,12 +62,12 @@ return [
         ],
 
         'levees' => [
-            'libelle' => 'Levées',
-            'permissions' => [
-                'view' => 'Consulter le planning des levées',
-            ],
-        ],
-
+    'libelle' => 'Levées',
+    'permissions' => [
+        'view'   => 'Consulter le planning des levées',
+        'update' => 'Modifier / déplacer / échanger une levée',
+    ],
+],
         'declarations' => [
             'libelle' => 'Déclarations de décès',
             'permissions' => [
@@ -169,6 +169,7 @@ return [
         'dashboard.view'    => ['depots.view', 'sorties.view', 'transferts.view'],
         'sorties.view'      => ['depots.view'],
         'transferts.view'   => ['depots.view'],
+        'levees.update' => ['levees.view'],
 
         /* Les certificats portent sur un défunt : il faut pouvoir lire les dépôts */
         'constatdeces.view' => ['depots.view'],

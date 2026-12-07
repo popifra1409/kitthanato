@@ -1215,3 +1215,13 @@ body.dark-mode .levee-status.termine {
         animation: none    ;
     }
 }
+.levees-board.sans-actions .levees-columns,
+.levees-board.sans-actions .levee-row {
+    grid-template-columns:
+        125px
+        175px
+        minmax(170px, 1fr)
+        200px
+        minmax(200px, 1.4fr)
+        175px;
+}

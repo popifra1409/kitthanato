@@ -3,6 +3,7 @@ import "./PlanningLevees.css";
 import Pagination from "../components/Pagination";
 import { usePagination } from "../utils/usePagination";
 import api, { asList } from "../services/api";
+import { hasPermission } from "../services/session";
 
 /* =====================================================
    OUTILS DATE
@@ -102,6 +103,7 @@ function PlanningLevees() {
         loading: false,
     });
 
+    const peutModifier = hasPermission("levees.update");
     /* =====================================================
        CHARGEMENT
     ===================================================== */
@@ -505,31 +507,31 @@ function PlanningLevees() {
     };
 
     const onDragStart = (e, levee) => {
-        if (getStatutLevee(levee) === "TERMINÉ") {
-            e.preventDefault();
-            return;
-        }
-        setDragId(levee.id);
-    };
-
-    const onDragOver = (e, levee) => {
-        if (getStatutLevee(levee) === "TERMINÉ") return;
+    if (!peutModifier || getStatutLevee(levee) === "TERMINÉ") {
         e.preventDefault();
-        if (dragOverId !== levee.id) setDragOverId(levee.id);
-    };
+        return;
+    }
+    setDragId(levee.id);
+};
 
-    const onDrop = (e, levee) => {
-        e.preventDefault();
-        if (getStatutLevee(levee) === "TERMINÉ") {
-            setDragId(null);
-            setDragOverId(null);
-            return;
-        }
-        const source = dragId;
+const onDragOver = (e, levee) => {
+    if (!peutModifier || getStatutLevee(levee) === "TERMINÉ") return;
+    e.preventDefault();
+    if (dragOverId !== levee.id) setDragOverId(levee.id);
+};
+
+const onDrop = (e, levee) => {
+    e.preventDefault();
+    if (!peutModifier || getStatutLevee(levee) === "TERMINÉ") {
         setDragId(null);
         setDragOverId(null);
-        if (source && source !== levee.id) echangerLevees(source, levee.id);
-    };
+        return;
+    }
+    const source = dragId;
+    setDragId(null);
+    setDragOverId(null);
+    if (source && source !== levee.id) echangerLevees(source, levee.id);
+};
 
     /* =====================================================
        AFFICHAGE
@@ -600,8 +602,7 @@ function PlanningLevees() {
             </div>
 
             {/* BOARD */}
-            <div className="levees-board">
-
+<div className={`levees-board ${peutModifier ? "" : "sans-actions"}`}>
                 <div className="departure-banner">
                     <div><strong>PÉRIODE DU </strong></div>
                     <strong>{formatPlage(periode.debut, periode.fin)}</strong>
@@ -618,7 +619,7 @@ function PlanningLevees() {
                     <div>CODE</div>
                     <div>DÉFUNT</div>
                     <div>STATUT</div>
-                    <div>ACTIONS</div>
+{peutModifier && <div>ACTIONS</div>}
                 </div>
 
                 {loading ? (
@@ -647,8 +648,7 @@ function PlanningLevees() {
                                     dragId === levee.id ? "dragging" : "",
                                 ].join(" ").trim()}
                                 key={levee.id}
-                                draggable={!estTerminee}
-                                onDragStart={(e) => onDragStart(e, levee)}
+draggable={peutModifier && !estTerminee}                                onDragStart={(e) => onDragStart(e, levee)}
                                 onDragOver={(e) => onDragOver(e, levee)}
                                 onDragLeave={() => setDragOverId(null)}
                                 onDrop={(e) => onDrop(e, levee)}
@@ -681,16 +681,18 @@ function PlanningLevees() {
                                     </span>
                                 </div>
 
-                                <div className="levee-actions-cell">
-                                    <button
-                                        className="btn-edit-row"
-                                        onClick={() => ouvrirModification(levee)}
-                                        disabled={estTerminee}
-                                        title={estTerminee ? "Levée terminée" : "Modifier la levée"}
-                                    >
-                                        Modifier
-                                    </button>
-                                </div>
+                                {peutModifier && (
+    <div className="levee-actions-cell">
+        <button
+            className="btn-edit-row"
+            onClick={() => ouvrirModification(levee)}
+            disabled={estTerminee}
+            title={estTerminee ? "Levée terminée" : "Modifier la levée"}
+        >
+            Modifier
+        </button>
+    </div>
+)}
                             </div>
                         );
                     })
