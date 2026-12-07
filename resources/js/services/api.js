@@ -15,10 +15,7 @@
    (error.message, error.status, error.errors, error.firstMessage).
 ============================================================ */
 
-
 import { get, post, put, del } from "./http";
-
-
 
 /* Normalise une réponse "liste" quelle que soit sa forme
    ([...], {data: [...]}, {depots: [...]}, pagination...). */
@@ -30,13 +27,20 @@ export function asList(data, ...cles) {
     return [];
 }
 
-/* Fabrique CRUD standard pour une ressource REST. */
+/* ------------------------------------------------------------
+   Fabrique CRUD standard pour une ressource REST.
+   `remove(id, options)` accepte désormais un objet d'options
+   transmis au body de la requête DELETE :
+       await api.sorties.remove(30, { force: true });
+       await api.sorties.remove(30, { force: true, raison: "..." });
+       await api.sorties.remove(30);           // suppression simple
+------------------------------------------------------------ */
 const ressource = (base) => ({
     list: (params) => get(`/${base}`, params),
     get: (id) => get(`/${base}/${id}`),
     create: (donnees) => post(`/${base}`, donnees),
     update: (id, donnees) => put(`/${base}/${id}`, donnees),
-    remove: (id, raison) => del(`/${base}/${id}`, raison ? { raison } : undefined),
+    remove: (id, options = {}) => del(`/${base}/${id}`, options),
 });
 
 /* ---------------- AUTHENTIFICATION ---------------- */
@@ -53,16 +57,28 @@ export const depots = {
     ...ressource("depots"),
     disponibles: () => get("/depots-disponibles"),
     caissonsDisponibles: (depotId) =>
-        get("/caissons-disponibles", depotId ? { depot_id: depotId } : undefined),
+        get(
+            "/caissons-disponibles",
+            depotId ? { depot_id: depotId } : undefined
+        ),
     assignBox: (id, caisson_id) => put(`/depots/${id}/box`, { caisson_id }),
     sceller: (id) => put(`/depots/${id}/sceller`, {}),
     desceller: (id) => put(`/depots/${id}/desceller`, {}),
 };
 
+/* ------------------------------------------------------------
+   SORTIES — inclut la suppression forcée d'une sortie validée
+   ------------------------------------------------------------
+   Exemples :
+       await api.sorties.remove(id);
+       await api.sorties.remove(id, { force: true });
+       await api.sorties.remove(id, { force: true, raison: "..." });
+------------------------------------------------------------ */
 export const sorties = {
     ...ressource("sorties"),
     corpsDisponibles: () => get("/sorties/corps-disponibles"),
-    paiement: (id, montant_paye) => post(`/sorties/${id}/paiement`, { montant_paye }),
+    paiement: (id, montant_paye) =>
+        post(`/sorties/${id}/paiement`, { montant_paye }),
 };
 
 export const transferts = ressource("transferts");
@@ -78,7 +94,8 @@ export const recherche = {
 export const levees = {
     list: (params) => get("/levees", params),
     deplacer: (id, payload) => post(`/levees/${id}/deplacer`, payload),
-    echanger: (idA, idB) => post("/levees/echanger", { id_a: idA, id_b: idB }),
+    echanger: (idA, idB) =>
+        post("/levees/echanger", { id_a: idA, id_b: idB }),
 };
 
 export const declarations = {
@@ -86,7 +103,6 @@ export const declarations = {
     dashboard: () => get("/declarations/dashboard"),
     defunts: () => get("/declarations/defunts"),
     depot: (depotId) => get(`/declarations/depot/${depotId}`),
-
 };
 
 export const statistiques = {
@@ -98,12 +114,10 @@ export const constats = {
     ...ressource("constat-deces"),
 
     /* Pré-remplissage depuis un dépôt */
-    prefill: (depotId) =>
-        get(`/depots/${depotId}/constat-prefill`),
+    prefill: (depotId) => get(`/depots/${depotId}/constat-prefill`),
 
     /* Récupération du constat existant */
-    getByDepot: (depotId) =>
-        get(`/constat-deces/depot/${depotId}`),
+    getByDepot: (depotId) => get(`/constat-deces/depot/${depotId}`),
 };
 
 /* ---------------- RÉFÉRENTIELS ---------------- */
@@ -118,7 +132,6 @@ export const tarifs = {
     update: (id, prix) => put(`/tarifs-conservation/${id}`, { prix }),
     remove: (id) => del(`/tarifs-conservation/${id}`),
 };
-
 
 export const chapelles = {
     ...ressource("chapelles"),
@@ -142,7 +155,7 @@ export const services = {
     remove: (id) => del(`/services/${id}`),
 };
 
-/* ---------------- EMPLACEMENTS (chambres froides & caissons) ---------------- */
+/* ---------------- EMPLACEMENTS ---------------- */
 export const emplacements = {
     plan: () => get("/emplacements/plan"),
     chambres: {
@@ -151,7 +164,6 @@ export const emplacements = {
         update: (id, donnees) => put(`/chambres-froides/${id}`, donnees),
         toggleActif: (id) => put(`/chambres-froides/${id}/actif`, {}),
         ajouterCaisson: (id, code) => {
-            // ✅ n'envoie `code` que s'il est renseigné (sinon backend auto)
             const corps =
                 code && String(code).trim()
                     ? { code: String(code).trim() }

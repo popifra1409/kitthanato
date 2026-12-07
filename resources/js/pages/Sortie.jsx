@@ -192,20 +192,11 @@ const valideStatut = (sortie) => {
 
 /* =========================================================
    TRI DES SORTIES
-   ---------------------------------------------------------
-   1) Les EN COURS (non validées) d'abord, triées par date/heure
-      croissante (la plus proche / la plus ancienne en premier).
-   2) Les VALIDÉES / TERMINÉES ensuite, triées par date/heure
-      décroissante (les plus récentes en premier).
-
-   En cas d'égalité de date+heure, on trie par id décroissant
-   (stabilité visuelle après mise à jour).
 ========================================================= */
 
 const cleDateHeure = (sortie) => {
     const date = sortie?.date ? String(sortie.date).substring(0, 10) : "";
     const heure = sortie?.heure ? String(sortie.heure).substring(0, 5) : "";
-    // "YYYY-MM-DDTHH:mm" → comparable lexicographiquement
     return `${date}T${heure}`;
 };
 
@@ -213,21 +204,17 @@ const comparerSorties = (a, b) => {
     const aValide = valideStatut(a);
     const bValide = valideStatut(b);
 
-    // 1) EN COURS avant VALIDÉES
     if (aValide !== bValide) return aValide ? 1 : -1;
 
     const ca = cleDateHeure(a);
     const cb = cleDateHeure(b);
 
     if (aValide && bValide) {
-        // Validées : plus récentes en premier
         if (ca !== cb) return cb.localeCompare(ca);
     } else {
-        // En cours : plus anciennes / plus proches en premier
         if (ca !== cb) return ca.localeCompare(cb);
     }
 
-    // Égalité de date+heure → id décroissant
     return nombre(b.id) - nombre(a.id);
 };
 
@@ -247,7 +234,6 @@ export default function Sortie() {
     const [depots, setDepots] = useState([]);
     const [chapelles, setChapelles] = useState([]);
     const [prestations, setPrestations] = useState([]);
-
     const [tarifs, setTarifs] = useState([]);
 
     const [chargement, setChargement] = useState(true);
@@ -359,7 +345,6 @@ export default function Sortie() {
         };
     }, []);
 
-    /* ✅ Tick toutes les 60 s pour rafraîchir le calcul du retard */
     useEffect(() => {
         const timer = setInterval(() => setTick((n) => n + 1), 60 * 1000);
         return () => clearInterval(timer);
@@ -711,11 +696,7 @@ export default function Sortie() {
     const nombreEnRetard = sortiesEnRetard.length;
 
     /* =====================================================
-       ✅ FILTRE + TRI DES SORTIES
-       - EN COURS en haut, triées par date/heure croissante
-       - VALIDÉES en bas, triées par date/heure décroissante
-       Le tri est stable : quand une sortie passe à VALIDÉ, elle
-       descend automatiquement à la bonne place.
+       FILTRE + TRI
     ===================================================== */
 
     const sortiesFiltrees = useMemo(() => {
@@ -756,7 +737,6 @@ export default function Sortie() {
             return correspondRecherche && correspondStatut;
         });
 
-        // Tri stable via Array.prototype.sort (garanti stable en ES2019+)
         return filtrees.sort(comparerSorties);
     }, [sorties, recherche, filtreStatut]);
 
@@ -1173,16 +1153,77 @@ export default function Sortie() {
 
     /* =====================================================
        SUPPRESSION
+       - Sortie EN COURS : permission "sorties.delete"
+       - Sortie VALIDÉE  : permission "sorties.delete_validated"
+                           + confirmation renforcée
+                           + envoi de { force: true } à l'API
     ===================================================== */
 
     const demanderSuppression = (sortie) => {
         const statut = normaliserStatut(sortie.statut);
+        const valide =
+            statut === "VALIDE" ||
+            statut === "VALIDEE" ||
+            statut === "TERMINE";
 
-        if (statut === "VALIDE" || statut === "VALIDEE") {
+        /* ---------- Cas 1 : sortie validée ---------- */
+        if (valide) {
+            if (!hasPermission("sorties.delete_validated")) {
+                showNotif(
+                    "error",
+                    "Action impossible",
+                    "Cette sortie est validée. Vous n'avez pas la permission de la supprimer."
+                );
+                return;
+            }
+
+            const montantPaye = formatMontant(sortie.montant_paye || 0);
+
+            openConfirm({
+                title: "Supprimer une sortie VALIDÉE ?",
+                message:
+                    `La sortie de ${nomDefunt(sortie.depot)} est déjà validée ` +
+                    `(montant payé : ${montantPaye} FCFA).\n\n` +
+                    `Voulez-vous vraiment continuer ?`,
+                confirmLabel: "Supprimer définitivement",
+                type: "danger",
+                onConfirm: async () => {
+                    try {
+                        await api.sorties.remove(sortie.id, { force: true });
+
+                        showNotif(
+                            "success",
+                            "Sortie validée supprimée"
+                        );
+
+                        await chargerDonnees();
+                    } catch (error) {
+                        console.error(
+                            "Erreur suppression sortie validée :",
+                            error
+                        );
+
+                        showNotif(
+                            "error",
+                            "Échec",
+                            error.firstMessage ||
+                                error.message ||
+                                "Impossible de supprimer cette sortie."
+                        );
+
+                        throw error;
+                    }
+                },
+            });
+            return;
+        }
+
+        /* ---------- Cas 2 : sortie en cours (comportement existant) ---------- */
+        if (!hasPermission("sorties.delete")) {
             showNotif(
                 "error",
                 "Action impossible",
-                "Cette sortie a déjà un paiement enregistré. Elle ne peut plus être supprimée."
+                "Vous n'avez pas la permission de supprimer une sortie."
             );
             return;
         }
@@ -1340,7 +1381,11 @@ export default function Sortie() {
                                             </button>
                                         )}
 
-                                    {hasPermission("sorties.delete") && (
+                                    {/* ✅ Supprimer : en cours OU validée selon permission */}
+                                    {(hasPermission("sorties.delete") ||
+                                        hasPermission(
+                                            "sorties.delete_validated"
+                                        )) && (
                                         <button
                                             type="button"
                                             className="btn-secondary-small"
@@ -1710,10 +1755,14 @@ export default function Sortie() {
                                                                         reçu
                                                                     </button>
 
+                                                                    {/* ✅ Supprimer : en cours OU validée selon permission */}
                                                                     {!scelle &&
-                                                                        hasPermission(
+                                                                        (hasPermission(
                                                                             "sorties.delete"
-                                                                        ) && (
+                                                                        ) ||
+                                                                            hasPermission(
+                                                                                "sorties.delete_validated"
+                                                                            )) && (
                                                                             <button
                                                                                 type="button"
                                                                                 className="actions-menu-item delete"

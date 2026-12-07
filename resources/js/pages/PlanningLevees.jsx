@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import "./PlanningLevees.css";
 import Pagination from "../components/Pagination";
 import { usePagination } from "../utils/usePagination";
@@ -42,6 +42,29 @@ const formatPlage = (debut, fin) => {
     )}`;
 };
 
+const formatPeriode = (mode, debut, fin) => {
+    if (mode === "JOUR") {
+        return debut.toLocaleDateString("fr-FR", {
+            weekday: "long",
+            day: "2-digit",
+            month: "long",
+            year: "numeric",
+        });
+    }
+    if (mode === "MOIS") {
+        return debut.toLocaleDateString("fr-FR", {
+            month: "long",
+            year: "numeric",
+        });
+    }
+    return formatPlage(debut, fin);
+};
+
+const nombre = (valeur) => {
+    const n = Number(valeur);
+    return Number.isFinite(n) ? n : 0;
+};
+
 const normaliser = (v) =>
     String(v || "")
         .trim()
@@ -50,7 +73,7 @@ const normaliser = (v) =>
         .replace(/[\u0300-\u036f]/g, "");
 
 /* =====================================================
-   CRÉNEAUX (à ajuster)
+   CRÉNEAUX
 ===================================================== */
 
 const CRENEAU_DUREE_MIN = 20;
@@ -81,11 +104,10 @@ function PlanningLevees() {
     const [chapelleFilter, setChapelleFilter] = useState("TOUTES");
 
     const [error, setError] = useState("");
+    const [info, setInfo] = useState("");
 
-    /* Chapelles autorisées (paramètres) */
     const [chapellesAutorisees, setChapellesAutorisees] = useState([]);
 
-    /* Période */
     const [modeAffichage, setModeAffichage] = useState("SEMAINE");
     const [offsetPeriode, setOffsetPeriode] = useState(0);
 
@@ -103,7 +125,21 @@ function PlanningLevees() {
         loading: false,
     });
 
+    /* Export */
+    const [exportEnCours, setExportEnCours] = useState(false);
+
     const peutModifier = hasPermission("levees.update");
+
+    /* =====================================================
+       MESSAGE D'INFO TEMPORAIRE
+    ===================================================== */
+
+    useEffect(() => {
+        if (!info) return;
+        const t = setTimeout(() => setInfo(""), 4500);
+        return () => clearTimeout(t);
+    }, [info]);
+
     /* =====================================================
        CHARGEMENT
     ===================================================== */
@@ -169,7 +205,6 @@ function PlanningLevees() {
     ===================================================== */
 
     const getSortie = (levee) => levee?.sortie || null;
-
     const getDepot = (levee) => levee?.sortie?.depot || levee?.depot || null;
 
     const getNomDefunt = (levee) => {
@@ -192,24 +227,12 @@ function PlanningLevees() {
 
     const getDateLevee = (levee) => {
         const sortie = getSortie(levee);
-        return (
-            levee?.date ||
-            levee?.date_levee ||
-            levee?.dateLevee ||
-            sortie?.date ||
-            ""
-        );
+        return levee?.date || levee?.date_levee || levee?.dateLevee || sortie?.date || "";
     };
 
     const getHeureLevee = (levee) => {
         const sortie = getSortie(levee);
-        return (
-            levee?.heure ||
-            levee?.heure_levee ||
-            levee?.heureLevee ||
-            sortie?.heure ||
-            ""
-        );
+        return levee?.heure || levee?.heure_levee || levee?.heureLevee || sortie?.heure || "";
     };
 
     const getDateComparable = (levee) => {
@@ -410,10 +433,83 @@ function PlanningLevees() {
     };
 
     /* =====================================================
+       EXPORT CSV
+    ===================================================== */
+
+    const exporterExcel = () => {
+        if (exportEnCours) return;
+
+        if (leveesFiltrees.length === 0) {
+            setError("Aucune levée à exporter sur cette période.");
+            return;
+        }
+
+        setExportEnCours(true);
+        setError("");
+
+        try {
+            const entetes = [
+                "N°", "Date", "Heure", "Chapelle", "Code", "Défunt",
+                "Récupérateur", "Téléphone", "Statut",
+            ];
+
+            const echapper = (v) =>
+                `"${String(v ?? "").replace(/"/g, '""')}"`;
+
+            const lignesCsv = leveesFiltrees.map((levee, i) => {
+                return [
+                    i + 1,
+                    afficherDate(getDateLevee(levee)),
+                    afficherHeure(getHeureLevee(levee)),
+                    getChapelle(levee) === "—" ? "" : getChapelle(levee),
+                    getCode(levee) === "—" ? "" : getCode(levee),
+                    getNomDefunt(levee) === "—" ? "" : getNomDefunt(levee),
+                    levee?.sortie?.recuperateur || getDepot(levee)?.contact_nom || "",
+                    getDepot(levee)?.contact_telephone || "",
+                    getStatutLevee(levee),
+                ]
+                    .map(echapper)
+                    .join(";");
+            });
+
+            const csv =
+                "\uFEFF" +
+                [entetes.map(echapper).join(";")]
+                    .concat(lignesCsv)
+                    .join("\r\n");
+
+            const nomFichier =
+                debutStr === finStr
+                    ? `Levees_${debutStr}.csv`
+                    : `Levees_${debutStr}_au_${finStr}.csv`;
+
+            const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const lien = document.createElement("a");
+            lien.href = url;
+            lien.download = nomFichier;
+            document.body.appendChild(lien);
+            lien.click();
+            lien.remove();
+            URL.revokeObjectURL(url);
+
+            setInfo(
+                `Fichier « ${nomFichier} » téléchargé (${leveesFiltrees.length} levée(s)).`
+            );
+        } catch (err) {
+            console.error("ERREUR EXPORT CSV :", err);
+            setError("Impossible d'exporter le fichier.");
+        } finally {
+            setExportEnCours(false);
+        }
+    };
+
+    /* =====================================================
        MODALE
     ===================================================== */
 
     const ouvrirModification = (levee) => {
+        if (!peutModifier) return;
         setModaleEdit({
             open: true,
             levee,
@@ -431,7 +527,6 @@ function PlanningLevees() {
         });
     };
 
-    /* Créneaux occupés ce jour (hors levée en cours d'édition) */
     const creneauxOccupesDuJour = useMemo(() => {
         if (!modaleEdit.open || !modaleEdit.date) return new Set();
         return new Set(
@@ -459,29 +554,18 @@ function PlanningLevees() {
     };
 
     const sauvegarderModification = async () => {
+        if (!peutModifier) return;
         const { levee, date, heure, chapelle } = modaleEdit;
         if (!levee) return;
-        if (!date) {
-            setError("Veuillez renseigner une date.");
-            return;
-        }
-        if (!heure) {
-            setError("Veuillez renseigner une heure.");
-            return;
-        }
+        if (!date) { setError("Veuillez renseigner une date."); return; }
+        if (!heure) { setError("Veuillez renseigner une heure."); return; }
 
         setModaleEdit((m) => ({ ...m, loading: true }));
         setError("");
 
         try {
-            await api.levees.deplacer(levee.id, {
-                date,
-                heure,
-                chapelle: chapelle || null,
-            });
-            setModaleEdit({
-                open: false, levee: null, date: "", heure: "", chapelle: "", loading: false,
-            });
+            await api.levees.deplacer(levee.id, { date, heure, chapelle: chapelle || null });
+            setModaleEdit({ open: false, levee: null, date: "", heure: "", chapelle: "", loading: false });
             await chargerLevees();
         } catch (err) {
             console.error("ERREUR DÉPLACEMENT :", err);
@@ -491,11 +575,11 @@ function PlanningLevees() {
     };
 
     /* =====================================================
-       ÉCHANGE
+       ÉCHANGE (drag & drop)
     ===================================================== */
 
     const echangerLevees = async (idA, idB) => {
-        if (!idA || !idB || idA === idB) return;
+        if (!peutModifier || !idA || !idB || idA === idB) return;
         setError("");
         try {
             await api.levees.echanger(idA, idB);
@@ -507,31 +591,28 @@ function PlanningLevees() {
     };
 
     const onDragStart = (e, levee) => {
-    if (!peutModifier || getStatutLevee(levee) === "TERMINÉ") {
+        if (!peutModifier || getStatutLevee(levee) === "TERMINÉ") { e.preventDefault(); return; }
+        setDragId(levee.id);
+    };
+
+    const onDragOver = (e, levee) => {
+        if (!peutModifier || getStatutLevee(levee) === "TERMINÉ") return;
         e.preventDefault();
-        return;
-    }
-    setDragId(levee.id);
-};
+        if (dragOverId !== levee.id) setDragOverId(levee.id);
+    };
 
-const onDragOver = (e, levee) => {
-    if (!peutModifier || getStatutLevee(levee) === "TERMINÉ") return;
-    e.preventDefault();
-    if (dragOverId !== levee.id) setDragOverId(levee.id);
-};
-
-const onDrop = (e, levee) => {
-    e.preventDefault();
-    if (!peutModifier || getStatutLevee(levee) === "TERMINÉ") {
+    const onDrop = (e, levee) => {
+        e.preventDefault();
+        if (!peutModifier || getStatutLevee(levee) === "TERMINÉ") {
+            setDragId(null);
+            setDragOverId(null);
+            return;
+        }
+        const source = dragId;
         setDragId(null);
         setDragOverId(null);
-        return;
-    }
-    const source = dragId;
-    setDragId(null);
-    setDragOverId(null);
-    if (source && source !== levee.id) echangerLevees(source, levee.id);
-};
+        if (source && source !== levee.id) echangerLevees(source, levee.id);
+    };
 
     /* =====================================================
        AFFICHAGE
@@ -547,6 +628,7 @@ const onDrop = (e, levee) => {
             </header>
 
             {error && <div className="levees-error">{error}</div>}
+            {info && <div className="levees-info">{info}</div>}
 
             {/* TOOLBAR */}
             <div className="levees-toolbar">
@@ -598,20 +680,38 @@ const onDrop = (e, levee) => {
                     <button type="button" className="week-btn" onClick={periodeSuivante} title="Période suivante">›</button>
                 </div>
 
+                <button
+                    type="button"
+                    className="levees-export"
+                    onClick={exporterExcel}
+                    disabled={exportEnCours || loading || leveesFiltrees.length === 0}
+                    title="Exporter les levées affichées vers Excel"
+                >
+                    {exportEnCours ? "⏳ Export…" : "⬇ Excel"}
+                </button>
+
                 <button className="levees-refresh" onClick={actualiser} title="Actualiser">↻</button>
             </div>
 
             {/* BOARD */}
-<div className={`levees-board ${peutModifier ? "" : "sans-actions"}`}>
+            <div className={`levees-board ${peutModifier ? "" : "sans-actions"}`}>
+
+                {/* BANDEAU SIMPLE : période + compteur */}
                 <div className="departure-banner">
-                    <div><strong>PÉRIODE DU </strong></div>
-                    <strong>{formatPlage(periode.debut, periode.fin)}</strong>
+                    <div className="banner-info">
+                        <span className="banner-info-label">PÉRIODE</span>
+                        <strong className="banner-info-periode">
+                            {formatPeriode(modeAffichage, periode.debut, periode.fin)}
+                        </strong>
+                    </div>
+
                     <div className="departure-number">
                         <strong>{leveesFiltrees.length}</strong>
                         <small>Levée(s)</small>
                     </div>
                 </div>
 
+                {/* TABLEAU */}
                 <div className="levees-columns">
                     <div>DATE</div>
                     <div>HEURE</div>
@@ -619,7 +719,7 @@ const onDrop = (e, levee) => {
                     <div>CODE</div>
                     <div>DÉFUNT</div>
                     <div>STATUT</div>
-{peutModifier && <div>ACTIONS</div>}
+                    {peutModifier && <div>ACTIONS</div>}
                 </div>
 
                 {loading ? (
@@ -648,7 +748,8 @@ const onDrop = (e, levee) => {
                                     dragId === levee.id ? "dragging" : "",
                                 ].join(" ").trim()}
                                 key={levee.id}
-draggable={peutModifier && !estTerminee}                                onDragStart={(e) => onDragStart(e, levee)}
+                                draggable={peutModifier && !estTerminee}
+                                onDragStart={(e) => onDragStart(e, levee)}
                                 onDragOver={(e) => onDragOver(e, levee)}
                                 onDragLeave={() => setDragOverId(null)}
                                 onDrop={(e) => onDrop(e, levee)}
@@ -682,17 +783,17 @@ draggable={peutModifier && !estTerminee}                                onDragSt
                                 </div>
 
                                 {peutModifier && (
-    <div className="levee-actions-cell">
-        <button
-            className="btn-edit-row"
-            onClick={() => ouvrirModification(levee)}
-            disabled={estTerminee}
-            title={estTerminee ? "Levée terminée" : "Modifier la levée"}
-        >
-            Modifier
-        </button>
-    </div>
-)}
+                                    <div className="levee-actions-cell">
+                                        <button
+                                            className="btn-edit-row"
+                                            onClick={() => ouvrirModification(levee)}
+                                            disabled={estTerminee}
+                                            title={estTerminee ? "Levée terminée" : "Modifier la levée"}
+                                        >
+                                            Modifier
+                                        </button>
+                                    </div>
+                                )}
                             </div>
                         );
                     })
@@ -712,13 +813,11 @@ draggable={peutModifier && !estTerminee}                                onDragSt
 
                 <div className="levees-footer">
                     <span>{leveesFiltrees.length} LEVÉE(S) AFFICHÉE(S)</span>
-                    <span>PÉRIODE : {formatPlage(periode.debut, periode.fin)}</span>
+                    <span>PÉRIODE : {formatPeriode(modeAffichage, periode.debut, periode.fin)}</span>
                 </div>
             </div>
 
-            {/* =====================================================
-                MODALE D'ÉDITION
-            ===================================================== */}
+            {/* MODALE */}
             {modaleEdit.open && modaleEdit.levee && (
                 <div className="levees-modal-overlay" onClick={fermerModale}>
                     <div className="levees-modal" onClick={(e) => e.stopPropagation()}>
@@ -727,54 +826,36 @@ draggable={peutModifier && !estTerminee}                                onDragSt
                             {getCode(modaleEdit.levee)} — {getNomDefunt(modaleEdit.levee)}
                         </p>
 
-                        {/* DATE */}
                         <div className="form-field">
                             <label>Date</label>
                             <input
                                 type="date"
                                 value={modaleEdit.date}
-                                onChange={(e) =>
-                                    setModaleEdit((m) => ({ ...m, date: e.target.value, heure: "" }))
-                                }
+                                onChange={(e) => setModaleEdit((m) => ({ ...m, date: e.target.value, heure: "" }))}
                             />
                         </div>
 
-                        {/* HEURE — select proposé + saisie libre */}
                         <div className="form-field">
                             <label>Heure</label>
-
                             <div className="heure-picker">
                                 <select
                                     value={modaleEdit.heure}
-                                    onChange={(e) =>
-                                        setModaleEdit((m) => ({ ...m, heure: e.target.value }))
-                                    }
+                                    onChange={(e) => setModaleEdit((m) => ({ ...m, heure: e.target.value }))}
                                 >
                                     <option value="">— Choisir un créneau —</option>
-
                                     {modaleEdit.heure && (
-                                        <option value={modaleEdit.heure}>
-                                            {modaleEdit.heure} (actuelle)
-                                        </option>
+                                        <option value={modaleEdit.heure}>{modaleEdit.heure} (actuelle)</option>
                                     )}
-
                                     {creneauxDisponibles
                                         .filter((c) => c !== modaleEdit.heure)
                                         .map((c) => (
-                                            <option key={c} value={c}>
-                                                {c} — libre
-                                            </option>
+                                            <option key={c} value={c}>{c} — libre</option>
                                         ))}
-
                                     {[...creneauxOccupesDuJour]
                                         .sort()
                                         .filter((c) => c !== modaleEdit.heure)
                                         .map((c) => {
-                                            const occupant = trouverConflit(
-                                                modaleEdit.date,
-                                                c,
-                                                modaleEdit.levee.id
-                                            );
+                                            const occupant = trouverConflit(modaleEdit.date, c, modaleEdit.levee.id);
                                             return (
                                                 <option key={`occ-${c}`} value={c}>
                                                     {c} — occupé ({getNomDefunt(occupant)}) → échange
@@ -782,33 +863,25 @@ draggable={peutModifier && !estTerminee}                                onDragSt
                                             );
                                         })}
                                 </select>
-
                                 <input
                                     type="time"
                                     step="60"
                                     value={modaleEdit.heure}
-                                    onChange={(e) =>
-                                        setModaleEdit((m) => ({ ...m, heure: e.target.value }))
-                                    }
+                                    onChange={(e) => setModaleEdit((m) => ({ ...m, heure: e.target.value }))}
                                     title="Saisir une heure librement"
                                 />
                             </div>
-
                             <small>
                                 {creneauxDisponibles.length} créneau(x) libre(s) ce jour.
                                 Saisir une heure occupée déclenchera un échange automatique.
                             </small>
-
-                            {/* Badges cliquables des créneaux disponibles */}
                             <div className="heure-dispo">
                                 {creneauxDisponibles.slice(0, 12).map((c) => (
                                     <button
                                         key={c}
                                         type="button"
                                         className="heure-chip"
-                                        onClick={() =>
-                                            setModaleEdit((m) => ({ ...m, heure: c }))
-                                        }
+                                        onClick={() => setModaleEdit((m) => ({ ...m, heure: c }))}
                                     >
                                         {c}
                                     </button>
@@ -816,14 +889,11 @@ draggable={peutModifier && !estTerminee}                                onDragSt
                             </div>
                         </div>
 
-                        {/* CHAPELLE */}
                         <div className="form-field">
                             <label>Chapelle</label>
                             <select
                                 value={modaleEdit.chapelle}
-                                onChange={(e) =>
-                                    setModaleEdit((m) => ({ ...m, chapelle: e.target.value }))
-                                }
+                                onChange={(e) => setModaleEdit((m) => ({ ...m, chapelle: e.target.value }))}
                             >
                                 <option value="">— Aucune —</option>
                                 {chapellesAutorisees.map((c) => (
@@ -832,36 +902,22 @@ draggable={peutModifier && !estTerminee}                                onDragSt
                             </select>
                         </div>
 
-                        {/* AVERTISSEMENT CONFLIT */}
                         {(() => {
-                            const conflit = trouverConflit(
-                                modaleEdit.date,
-                                modaleEdit.heure,
-                                modaleEdit.levee.id
-                            );
+                            const conflit = trouverConflit(modaleEdit.date, modaleEdit.heure, modaleEdit.levee.id);
                             if (!conflit) return null;
                             return (
                                 <div className="levees-modal-warning">
-                                    ⚠️ Ce créneau est déjà occupé par{" "}
-                                    <strong>{getNomDefunt(conflit)}</strong>.
+                                    ⚠️ Ce créneau est déjà occupé par <strong>{getNomDefunt(conflit)}</strong>.
                                     Les deux levées échangeront leurs créneaux.
                                 </div>
                             );
                         })()}
 
                         <div className="levees-modal-actions">
-                            <button
-                                className="secondary-button"
-                                onClick={fermerModale}
-                                disabled={modaleEdit.loading}
-                            >
+                            <button className="secondary-button" onClick={fermerModale} disabled={modaleEdit.loading}>
                                 Annuler
                             </button>
-                            <button
-                                className="primary-button"
-                                onClick={sauvegarderModification}
-                                disabled={modaleEdit.loading}
-                            >
+                            <button className="primary-button" onClick={sauvegarderModification} disabled={modaleEdit.loading}>
                                 {modaleEdit.loading ? "Enregistrement..." : "Enregistrer"}
                             </button>
                         </div>

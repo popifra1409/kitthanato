@@ -5,6 +5,7 @@
    - Ajout automatique du token Bearer
    - Erreurs normalisées (ApiError)
    - Déconnexion automatique sur 401
+   - Transmission correcte du body des requêtes DELETE
 ============================================================ */
 
 import axios from "axios";
@@ -99,7 +100,36 @@ export const put = (url, body, config) =>
 export const patch = (url, body, config) =>
     http.patch(url, body, config).then((r) => r.data);
 
-export const del = (url, body, config = {}) =>
-    http.delete(url, { ...config, data: body }).then((r) => r.data);
+/* ------------------------------------------------------------
+   ✅ DELETE — le body est transmis via { data: ... }
+   ------------------------------------------------------------
+   Axios n'envoie PAS le body d'un DELETE s'il est passé
+   directement en 2ᵉ argument : il l'interprète comme une
+   config. Il faut le placer dans la propriété `data` de la
+   config.
+
+   Exemples :
+       del("/sorties/30", { force: true })
+           → DELETE /sorties/30 avec body { force: true }
+
+       del("/depots/5")
+           → DELETE /depots/5 sans body
+
+       del("/tarifs/3", { raison: "doublon" })
+           → DELETE /tarifs/3 avec body { raison: "doublon" }
+------------------------------------------------------------ */
+export const del = (url, body, config = {}) => {
+    const aUnBody =
+        body !== undefined &&
+        body !== null &&
+        (typeof body !== "object" || Object.keys(body).length > 0);
+
+    return http
+        .delete(url, {
+            ...config,
+            data: aUnBody ? body : undefined,
+        })
+        .then((r) => r.data);
+};
 
 export default http;

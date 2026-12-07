@@ -142,7 +142,7 @@ class SortieController extends Controller
     ? 0
     : (int) $dateArrivee->copy()->startOfDay()
         ->diffInDays($dateSortie->copy()->startOfDay()) + 1;
-        
+
             $prixCaisse   = $this->prixCaisse($depot);
             $montantNuits = $jours * $prixCaisse;
 
@@ -374,39 +374,104 @@ class SortieController extends Controller
        SUPPRIMER UNE SORTIE
     ========================================================= */
 
-    public function destroy(Request $request, $id)
-    {
-        $sortie = Sortie::findOrFail($id);
+    /* =========================================================
+   SUPPRIMER UNE SORTIE
+========================================================= */
 
-        if ((float) $sortie->montant_paye > 0) {
+public function destroy(Request $request, $id)
+{
+    $sortie = Sortie::findOrFail($id);
+
+    $dejaPaye = (float) $sortie->montant_paye;
+
+    /* ---------- Cas 1 : sortie avec paiement enregistré ---------- */
+    if ($dejaPaye > 0) {
+        // Vérification permission dédiée
+        $user = $request->user();
+
+        if (!$user || !$user->hasPermission('sorties.delete_validated')) {
             return response()->json([
-                'message' => 'Cette sortie a déjà un paiement enregistré. Elle ne peut plus être supprimée.',
+                'message' => "Cette sortie a déjà un paiement enregistré. Vous n'avez pas la permission de la supprimer.",
+            ], 403);
+        }
+
+        // Le frontend doit envoyer force: true
+        if (!$request->boolean('force')) {
+            return response()->json([
+                'message' => "La suppression d'une sortie validée nécessite la confirmation 'force'.",
             ], 422);
         }
 
-        DB::transaction(function () use ($sortie, $request) {
-            $this->mettreEnCorbeille(
-                'SORTIE',
+        // Audit obligatoire
+        Audit::log(
+            'SORTIES',
+            'SUPPRESSION_VALIDEE',
+            sprintf(
+                'Suppression forcée de la sortie #%d (défunt : %s) — montant payé : %s FCFA',
                 $sortie->id,
-                $sortie->toArray(),
-                $request->input('raison')
-            );
-
-            $depot = $sortie->depot;
-
-            $sortie->delete();
-
-            $depot?->update([
-                'statut'      => 'PRÉSENT',
-                'date_sortie' => null,
-            ]);
-        });
-
-        return response()->json([
-            'message' => 'Sortie supprimée avec succès.',
-        ]);
+                optional($sortie->depot)->nom . ' ' . optional($sortie->depot)->prenom,
+                number_format($dejaPaye, 0, ',', ' ')
+            ),
+            [
+                'sortie_id'         => $sortie->id,
+                'depot_id'          => $sortie->depot_id,
+                'montant_paye'      => $dejaPaye,
+                'montant_total'     => (float) $sortie->montant_total,
+                'statut_avant'      => $sortie->statut,
+                'force'             => true,
+                'raison'            => $request->input('raison'),
+                'supprime_par'      => $user->id ?? null,
+            ],
+            $sortie
+        );
     }
 
+    /* ---------- Cas 2 : suppression normale (pas de paiement) ---------- */
+    else {
+        // Vérification permission standard
+        $user = $request->user();
+
+        if (!$user || !$user->hasPermission('sorties.delete')) {
+            return response()->json([
+                'message' => "Vous n'avez pas la permission de supprimer une sortie.",
+            ], 403);
+        }
+
+        Audit::log(
+            'SORTIES',
+            'SUPPRESSION',
+            sprintf('Suppression de la sortie #%d', $sortie->id),
+            [
+                'sortie_id' => $sortie->id,
+                'depot_id'  => $sortie->depot_id,
+            ],
+            $sortie
+        );
+    }
+
+    /* ---------- Mise en corbeille + suppression ---------- */
+    DB::transaction(function () use ($sortie, $request) {
+        $this->mettreEnCorbeille(
+            'SORTIE',
+            $sortie->id,
+            $sortie->toArray(),
+            $request->input('raison')
+        );
+
+        $depot = $sortie->depot;
+
+        $sortie->delete();
+
+        $depot?->update([
+            'statut'      => 'PRÉSENT',
+            'date_sortie' => null,
+        ]);
+    });
+
+    return response()->json([
+        'message' => 'Sortie supprimée avec succès.',
+    ]);
+}
     /* =========================================================
        TARIF CAISSE
     ========================================================= */
